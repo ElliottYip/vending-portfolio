@@ -96,4 +96,6 @@ The code, the models and the textures are under the [MIT licence](LICENSE).
 
 The fonts in `fonts/` and `src/fonts/` keep their own licence, the SIL Open Font License 1.1. Each one is listed in [fonts/README.md](fonts/README.md) with its licence text in `fonts/licenses/`.
 
+A built site is a copy of other people's work too: three.js and the page's two fonts. `npm run build` writes their licences to `dist/THIRD-PARTY-NOTICES.txt`. Deploy that file with the rest of `dist/`; the build check fails without it.
+
 The twelve sample projects are made up. Any likeness to a real product is an accident.

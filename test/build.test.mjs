@@ -69,6 +69,32 @@ test('a real build', async (t) => {
     assert.match(checked.stdout, /nothing from the 2 unpublished ones/);
   });
 
+  await t.test('the licences of what is not ours ship with the site', () => {
+    const file = path.join(root, 'dist', 'THIRD-PARTY-NOTICES.txt');
+    const notices = fs.readFileSync(file, 'utf8');
+    assert.match(notices, /Copyright © 2010-\d{4} three\.js authors/);
+    assert.match(notices, /Permission is hereby granted, free of charge/);
+    assert.match(notices, /meshoptimizer/);
+    // Every font file in the build, and no licence of a font that is only ever drawn as outlines.
+    const fonts = fs.readdirSync(path.join(root, 'dist', 'assets')).filter((f) => f.endsWith('.woff2'));
+    assert.ok(fonts.length >= 2, fonts.join(' '));
+    for (const family of new Set(fonts.map((f) => f.split('-')[0]))) {
+      const licence = fs.readFileSync(path.join(repo, 'fonts', 'licenses', `${family}-OFL.txt`), 'utf8').replace(/\r\n?/g, '\n').trim();
+      assert.ok(notices.includes(licence), `the licence of ${family} is not in the notices`);
+    }
+    assert.match(notices, /The Inter Project Authors/);
+    assert.match(notices, /The Archivo Project Authors/);
+    assert.doesNotMatch(notices, /Pacifico/);
+    // The check on dist/ insists on it.
+    fs.rmSync(file);
+    const without = run(root, path.join('scripts', 'check-dist.mjs'));
+    assert.equal(without.status, 1);
+    assert.match(without.stderr, /THIRD-PARTY-NOTICES\.txt is missing/);
+    fs.writeFileSync(file, notices.replace('The Inter Project Authors', 'Somebody'));
+    assert.match(run(root, path.join('scripts', 'check-dist.mjs')).stderr, /the licence of the font assets\/inter-[^ ]+ .* is not in it/);
+    fs.writeFileSync(file, notices);
+  });
+
   await t.test('and what is theirs alone is still found', () => {
     const page = path.join(root, 'dist', 'index.html');
     for (const leak of [`<a href="#/project/${group}">x</a>`, `<li id="can-${group}">`, '<script>const p={slug:"later"}</script>', '<h4>Future Widget</h4>']) {

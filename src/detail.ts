@@ -431,6 +431,8 @@ export class DetailView {
     this.dialog.scrollTop = 0;
     this.pullLayer.hidden = true;
     this.problem.hidden = true;
+    // Focus was on what has just been hidden. It goes into the page at once, not to the document behind the dialog.
+    this.focusSheet();
     if (!this.label.complete) await this.label.decode().catch(() => {});
     covering?.();
     if (reducedMotion()) return this.focusSheet();

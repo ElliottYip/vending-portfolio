@@ -64,7 +64,7 @@
     },
     "second-breakfast": {
       "code": "A3",
-      "printed": "b2a8d44aacb17e50",
+      "printed": "fc83131639342a7f",
       "qr": {
         "x": 0.6836870026525199,
         "y": 0.5987272727272728,
@@ -72,9 +72,9 @@
         "height": 0.2727272727272727
       },
       "paper": [
-        0.4452,
-        0.521,
-        0.4072
+        0.6172,
+        0.4233,
+        0.3864
       ],
       "ground": [
         0.8963,
@@ -83,11 +83,11 @@
       ],
       "art": null,
       "files": {
-        "png": "4a032698bec7414a",
-        "thumb.png": "9fc5e2ffb407c72a",
-        "flat.webp": "b53e3224df8f6a39"
+        "png": "86665eb906a2347f",
+        "thumb.png": "9a85ce4d0814e145",
+        "flat.webp": "ba05ba807e9568ce"
       },
-      "pictured": "4a032698bec7414a"
+      "pictured": "86665eb906a2347f"
     },
     "dead-reckoning": {
       "code": "B1",

@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import { bootPlugin } from './config/boot-plugin.ts';
 import { contentPlugin } from './config/content-plugin.ts';
+import { noticesPlugin } from './config/notices-plugin.ts';
 
 export default defineConfig(({ command }) => {
   // The dev server shows every project. A production build leaves out the
@@ -10,7 +11,7 @@ export default defineConfig(({ command }) => {
     // Relative base so the build works from any path on a static host.
     base: './',
     // The second plugin sets what the built page asks for first. See config/boot-plugin.ts.
-    plugins: [content, bootPlugin({ images: () => content.api.thumbs(), slugs: () => content.api.slugs() })],
+    plugins: [content, bootPlugin({ images: () => content.api.thumbs(), slugs: () => content.api.slugs() }), noticesPlugin()],
     build: {
       target: 'es2022',
       assetsInlineLimit: 0,

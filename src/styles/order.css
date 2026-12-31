@@ -245,6 +245,8 @@ html:not(.stacked) .console-screen * {
   font: 700 clamp(28px, 3vw, max(46px, 4.26vh)) / 1.02 var(--sans);
   letter-spacing: -0.02em;
   text-wrap: balance;
+  /* A name that is one very long word breaks where it must, and stays off the machine. */
+  overflow-wrap: anywhere;
 }
 
 .readout-question {

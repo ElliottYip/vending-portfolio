@@ -49,7 +49,7 @@
       "status": "Sample project"
     },
     "site": "https://example.com/second-breakfast",
-    "can": { "layout": "badge", "colors": ["#f3ead7", "#1f5b3f", "#f3ead7"] }
+    "can": { "layout": "badge", "colors": ["#f3ead7", "#7a2233", "#f3ead7"] }
   },
   {
     "slug": "dead-reckoning",

@@ -24,6 +24,31 @@ export const MOST_WITH_DRAFTS = 20;
 const here = path.dirname(fileURLToPath(import.meta.url));
 /** What the neon sign can say: the characters scripts/make-outlines.mjs made tubes for. */
 const NEON = new Set(JSON.parse(fs.readFileSync(path.join(here, '..', '..', 'src', 'neon', 'assets', 'chars.json'), 'utf8')));
+/**
+ * How much room a line of the neon sign takes, in letters of average width: the widths of its
+ * tubes as src/three/sign.ts sets them (the same spacing after a letter and between words).
+ */
+const TUBES = JSON.parse(fs.readFileSync(path.join(here, '..', '..', 'src', 'neon', 'assets', 'outlines.json'), 'utf8'));
+const NEON_TRACKING = 0.035;
+const NEON_WORD_GAP = 0.34;
+const NEON_LETTER = (() => {
+  const capitals = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => TUBES.glyphs[c].a / TUBES.unitsPerEm);
+  return capitals.reduce((sum, a) => sum + a, 0) / capitals.length + NEON_TRACKING;
+})();
+const neonLetters = (line) => [...line.trim().toUpperCase()].reduce((sum, c) => sum + (c === ' ' ? NEON_WORD_GAP : (TUBES.glyphs[c]?.a ?? TUBES.unitsPerEm) / TUBES.unitsPerEm + NEON_TRACKING), 0) / NEON_LETTER;
+/**
+ * The room each of the two lines has, in such letters. The sign is made smaller until it fits
+ * beside the machine, most of all on a phone. With a first line longer than this its letters are
+ * smaller there than those of the sample's second line, the smallest that still reads; the
+ * second line is set at half the size, and a longer one runs together.
+ */
+const NEON_ROOM = [18, 20];
+/** Something shorter to put on the sign: the first word of a name, and the initial of the next if there is room. */
+const shortName = (name) => {
+  const [first, second] = name.trim().split(/\s+/);
+  const more = second ? `${first} ${second[0]}.` : first;
+  return neonLetters(more) <= NEON_ROOM[0] ? more : neonLetters(first) <= NEON_ROOM[0] ? first : 'A short name';
+};
 
 const NEONS = ['cyan', 'blue', 'red', 'amber'];
 const isText = (v) => typeof v === 'string' && v.trim().length > 0;
@@ -149,7 +174,12 @@ export function loadContent(root) {
     neon.forEach((line, i) => {
       if (!need(!/[\r\n]/.test(line), `${S}: "neon" line ${i + 1} has a line break in it. The sign has two lines: give each as its own text.`)) return;
       const missing = [...new Set([...line.toUpperCase()].filter((c) => !NEON.has(c)))];
-      need(!missing.length, `${S}: "neon" line ${i + 1} ("${line}") has ${quoted(missing)}, which the neon lettering cannot bend. It has capital letters A to Z (most accents included), digits and . , ' & ! ? - + / :${site.neon === undefined ? ` ${latinHint}` : ''}`);
+      if (!need(!missing.length, `${S}: "neon" line ${i + 1} ("${line}") has ${quoted(missing)}, which the neon lettering cannot bend. It has capital letters A to Z (most accents included), digits and . , ' & ! ? - + / :${site.neon === undefined ? ` ${latinHint}` : ''}`)) return;
+      // The sign is made as small as it must be to stand beside the machine, on a phone too.
+      // Past this the first line is smaller there than the second line normally is, and the second cannot be read.
+      const room = NEON_ROOM[i];
+      const takes = neonLetters(line);
+      need(takes <= room, `${S}: "neon" line ${i + 1} ("${line}") is too long for the neon sign: it takes the room of ${Math.ceil(takes)} letters and the line has room for ${room} (wide letters such as M and W take more than one, I and spaces less).${site.neon === undefined ? ` The neon sign says your name unless you set it. Give it something shorter, for example "neon": ["${shortName(latin)}", "Portfolio"]; the full name can stay in "name".` : ' Shorten it.'}`);
     });
   }
   const plateIn = site.plate;
@@ -275,7 +305,7 @@ export function loadContent(root) {
     if (isText(p.title) && layoutOk && fontOk) {
       const font = can.font ?? LAYOUTS[can.layout ?? 'bigtype'].font;
       const missing = [...new Set([...canSet(font, p.title), ...canSet(font, p.title.toUpperCase())])];
-      need(!missing.length, `${P}: ${who}: the can's "${font}" lettering has no ${quoted(missing)} (in "${p.title}"). Try "can": { "font": "sans" }, or draw the can yourself as content/wraps/${okSlug ? p.slug : '<slug>'}.svg (docs/CANS.md).`);
+      need(!missing.length, `${P}: ${who}: the can's "${font}" lettering has no ${quoted(missing)} (in "${p.title}"). ${font !== 'sans' && !canSet('sans', p.title).length && !canSet('sans', p.title.toUpperCase()).length ? 'Try "can": { "font": "sans" }, or draw' : 'Draw'} the can yourself as content/wraps/${okSlug ? p.slug : '<slug>'}.svg (docs/CANS.md).`);
     }
     const small = [['title', p.title], ['category', p.category], ...(soon ? [] : [['question', p.question], ['facts', [f.goesIn, ...(comesOutOk && f.comesOut ? f.comesOut : []), f.madeWith, f.status].filter(isText).join(' ')]])];
     for (const [what, value] of small) {

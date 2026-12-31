@@ -32,6 +32,10 @@ Two of the licences name a Reserved Font Name ("Alfa Slab" and "Source", the lat
 
 ## Adding one
 
+For a font the page itself loads (a `.woff2` in `src/fonts/`): name its licence `licenses/<family>-OFL.txt`, where `<family>` is the file name up to the first hyphen (`inter-latin.woff2` → `inter-OFL.txt`). The build copies that text into `dist/THIRD-PARTY-NOTICES.txt` and stops if it is missing.
+
+For a font used on cans:
+
 1. Check its licence allows redistribution (OFL, Apache 2.0 and similar do). Put the licence text in `licenses/`.
 2. Put the `.ttf` here (a static file, not a variable one).
 3. Add a line to `FONTS` in `scripts/lib/can-art.mjs`, and a row to the table above.

@@ -148,3 +148,45 @@ test('the sample site, with only the name changed, says the new name everywhere'
   assert.deepEqual(loadContent(root).site.neon, ['Open late', 'Come in']);
   assert.equal(loadContent(root).site.marquee.name, 'Lina Chen');
 });
+
+test('the neon sign has room for so much and no more', (t) => {
+  const neon = (lines) => {
+    const root = makeSite((s) => (s.neon = lines));
+    t.after(() => remove(root));
+    return problems(root);
+  };
+  // What fits: the sample, a long name of narrow and ordinary letters, a second line of a few words.
+  assert.deepEqual(neon(['Your Name', 'Portfolio']), []);
+  assert.deepEqual(neon(['Zoë Åström-Núñez', 'Things I made']), []);
+  assert.deepEqual(neon(['Open late', 'Design & code 2019']), []);
+  // What does not: it is measured in the width of the letters, not their number.
+  assert.match(neon(['Maximiliana Wolfensberg', 'Portfolio'])[0], /"neon" line 1 \("Maximiliana Wolfensberg"\) is too long for the neon sign: it takes the room of \d+ letters and the line has room for 18 .*Shorten it\./);
+  assert.match(neon(['Open late', 'Illustration & design since 2019'])[0], /"neon" line 2 .* has room for 20 /);
+  assert.equal(neon(['WWWWWWWWWWWWWWW', 'Portfolio']).length, 1, 'fifteen wide letters are too many');
+  assert.deepEqual(neon(['IIIIIIIIIIIIIIIIIIIIII', 'Portfolio']), [], 'twenty-two narrow ones are not');
+
+  // A long name and no "neon": the message says what to write.
+  const long = makeSite((s) => ((s.name = 'Maximiliana Alexandrovna Wolfensberg'), (s.marquee = { name: 'Max Wolfensberg' })));
+  t.after(() => remove(long));
+  assert.deepEqual(problems(long), [], 'the short name for the machine is short enough for the neon too');
+  const longer = makeSite((s) => (s.name = 'Maximiliana Wolfensberg'));
+  t.after(() => remove(longer));
+  const said = problems(longer);
+  assert.equal(said.length, 2, said.join('\n'));
+  assert.match(said[0], /too long for the machine's sign \(22 characters at most\)/);
+  assert.match(said[1], /"neon" line 1 .* is too long .*The neon sign says your name unless you set it\. .*"neon": \["Maximiliana W\.", "Portfolio"\]/);
+});
+
+test('another font is suggested for a can only when it would help', (t) => {
+  const titled = (title, font) => {
+    const root = makeSite((_s, p) => ((p[0].title = title), (p[0].can = { layout: 'bigtype', font })));
+    t.after(() => remove(root));
+    return problems(root).join('\n');
+  };
+  // Cyrillic is in the small print's font and not in the slab one: changing the font helps.
+  assert.match(titled('Жар', 'slab'), /lettering has no .*Try "can": \{ "font": "sans" \}, or draw the can yourself/);
+  // Chinese is in none of them: only drawing the can helps.
+  const chinese = titled('夜班车', 'script');
+  assert.match(chinese, /lettering has no .*Draw the can yourself as content\/wraps\/night-bus\.svg/);
+  assert.doesNotMatch(chinese, /"font": "sans"/);
+});

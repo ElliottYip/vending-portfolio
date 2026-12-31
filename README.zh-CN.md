@@ -96,4 +96,6 @@ npm run cans
 
 `fonts/` 和 `src/fonts/` 里的字体各自保留原许可（SIL Open Font License 1.1），清单见 [fonts/README.md](fonts/README.md)，许可全文在 `fonts/licenses/`。
 
+构建出来的站点里也带着别人的作品：three.js 和页面用的两款字体。`npm run build` 会把它们的许可写进 `dist/THIRD-PARTY-NOTICES.txt`，部署时请把这个文件和 `dist/` 里其他文件一起放上去；缺了它，构建检查不通过。
+
 十二个示例项目都是虚构的，如与真实产品相似，纯属巧合。

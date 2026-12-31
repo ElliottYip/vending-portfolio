@@ -33,7 +33,7 @@ When something is wrong, `npm run cans`, `npm run dev` and `npm run build` all s
 | Field | Needed | What it is |
 | --- | --- | --- |
 | `name` | yes | Your name. Printed on the machine's sign, the neon sign and the plate, and used in the page title. If it is not in Latin letters, see `marquee.name`. |
-| `neon` | no | The two lines of the neon sign along the path. Default: your name and `Portfolio`, so it follows `name`. Set it to say something else, for example `"neon": ["Open late", "Come in"]`; it is then yours to change when the name changes. Capitals A–Z (most accents included), digits and `. , ' & ! ? - + / :`. It is shown in capitals whatever you type. |
+| `neon` | no | The two lines of the neon sign along the path. Default: your name and `Portfolio`, so it follows `name`. Set it to say something else, for example `"neon": ["Open late", "Come in"]`; it is then yours to change when the name changes. The sign has room for about 18 letters on the first line and 20 on the second (wide letters such as M and W count for more, I and spaces for less); the check says when a line is too long. Capitals A–Z (most accents included), digits and `. , ' & ! ? - + / :`. It is shown in capitals whatever you type. |
 | `tagline` | yes | The large line beside the machine. |
 | `title` | no | The browser tab's title. Default: `<name> — portfolio`. If you set it, remember it when your name changes. |
 | `description` | no | What search results and link previews show. Default: `<name>'s portfolio. {Count} projects, kept in a vending machine.` `{Count}` becomes the number of projects in words (`{count}` for lower case), and "One projects" is written "One project". |

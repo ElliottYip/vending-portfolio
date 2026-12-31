@@ -10,7 +10,7 @@ This is a portfolio site template: a 3D vending machine whose cans are the owner
 - `content/labels/`, `content/cans/`, `public/models/machine.glb`: **generated** by `npm run cans`. Do not edit by hand; do commit them.
 - `src/strings.json`: the interface's own words (buttons, headings). Not personal.
 - `scripts/lib/content.mjs`: reads and validates `content/`. `scripts/lib/can-art.mjs`: draws cans. `scripts/lib/svg.mjs`: reads a hand-drawn can. `scripts/lib/printed.mjs`: tells whether the prints are current. `scripts/lib/machine-art.mjs`: draws the machine's sign, plate and key lettering.
-- `src/three/`: the scene. `src/neon/`: the neon lettering. `config/`: the Vite plugins that feed `content/` to the site.
+- `src/three/`: the scene. `src/neon/`: the neon lettering. `config/`: the Vite plugins that feed `content/` to the site, and `config/notices-plugin.ts`, which writes the licences of bundled code and fonts to `dist/THIRD-PARTY-NOTICES.txt`.
 - `docs/CONTENT.md` and `docs/CANS.md` describe every field.
 
 ## Rules
