@@ -533,7 +533,8 @@ export const LAYOUTS = {
           const count = 26 + i * 8;
           const step = W / count;
           for (let b = 0; b < count; b++) {
-            const tall = (160 + k.random() * 300) * (1 - i * 0.22);
+            // The tallest roof stays under the name.
+            const tall = (90 + k.random() * 170) * (1 - i * 0.2);
             const base = 940 + i * 120;
             out += rect(b * step, base - tall, step + 1, H - base + tall, fill);
             if (i < 2) for (let w = 0; w < 4; w++) if (k.random() < 0.5) out += rect(b * step + step * 0.25 + (w % 2) * step * 0.34, base - tall + 26 + Math.floor(w / 2) * 44, step * 0.16, 20, mix(disc, fill, 0.25));
