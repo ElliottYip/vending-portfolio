@@ -151,10 +151,10 @@ export function layoutSlots(codes: string[]): Slot[] {
 }
 
 /**
- * The same, with the shelves evened out. A shelf with fewer cans than the
- * fullest one is made up to it with empty cans: thirteen projects stand 4, 3,
- * 3, 3, so the three lower shelves get one each; twenty fill every shelf and
- * there are none. `slots` are the projects' places, in the order of `codes`;
+ * The same, with the shelves filled. Every shelf holds four cans (five in a
+ * development preview with drafts), and a place no project takes gets an empty
+ * can: thirteen projects stand 4, 3, 3, 3, so the three lower shelves get one
+ * each; a single project stands among fifteen empty cans. `slots` are the projects' places, in the order of `codes`;
  * `blanks` are where the empty cans stand.
  *
  * The empty cans are scattered: each shelf has a different place for its first
@@ -163,8 +163,9 @@ export function layoutSlots(codes: string[]): Slot[] {
 export function layoutShelves(codes: string[]): { slots: Slot[]; blanks: Slot[] } {
   const place = codes.map((code) => ({ row: code.charCodeAt(0) - 65, col: Number(code.slice(1)) - 1 }));
   const count = (row: number) => place.filter((p) => p.row === row).length;
-  const rows = [...new Set(place.map((p) => p.row))];
-  const full = Math.max(0, ...rows.map(count));
+  // All four shelves, each at least four across: the places no project takes get an empty can.
+  const rows = [0, 1, 2, 3];
+  const full = Math.max(4, ...rows.map(count));
   const at = (row: number, n: number, of: number): Slot => {
     const pitch = of >= 5 ? PITCH : of === 4 ? PITCH * 1.12 : PITCH * 1.3;
     return { x: CENTRE_X + (n - (of - 1) / 2) * pitch, y: ROW_Y[row], row };

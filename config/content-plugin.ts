@@ -52,6 +52,8 @@ export function contentPlugin(options: { includeUnpublished: boolean }): Plugin 
   const VIRTUAL = 'virtual:content';
   const RESOLVED = '\0' + VIRTUAL;
   let root = process.cwd();
+  /** In a development preview: the printing that is under way, if any. Pages wait for it. */
+  let printing: Promise<void> = Promise.resolve();
 
   const dir = (...p: string[]) => path.join(root, 'content', ...p);
 
@@ -89,7 +91,11 @@ export function contentPlugin(options: { includeUnpublished: boolean }): Plugin 
     }
     const publishedCount = coded.filter((p) => p.visibility === 'public').length;
     if (drawn.machine !== machineMark(site, publishedCount)) stale.push("the machine's sign and plate");
-    if (stale.length) throw new Error(`content/ has changed since the cans were last printed (${stale.length > 3 ? `${stale.slice(0, 3).join(', ')} and ${stale.length - 3} more` : stale.join(', ')}).\n\n  Run: npm run cans\n`);
+    if (stale.length) {
+      const error = new Error(`content/ has changed since the cans were last printed (${stale.length > 3 ? `${stale.slice(0, 3).join(', ')} and ${stale.length - 3} more` : stale.join(', ')}).\n\n  Run: npm run cans\n`);
+      (error as Error & { stale?: boolean }).stale = true;
+      throw error;
+    }
     const drawnFor = (slug: string) => drawn.labels![slug];
     const projects = coded
       .filter((p) => options.includeUnpublished || p.visibility === 'public')
@@ -273,7 +279,7 @@ export function contentPlugin(options: { includeUnpublished: boolean }): Plugin 
   }
 
   return {
-    name: 'homepage-content',
+    name: 'vending-content',
     api: {
       /** The shelf thumbnails this build shows, as addresses relative to the base. */
       thumbs: () => load().projects.map((p) => p.thumb),
@@ -286,12 +292,14 @@ export function contentPlugin(options: { includeUnpublished: boolean }): Plugin 
     resolveId(id) {
       return id === VIRTUAL ? RESOLVED : null;
     },
-    load(id) {
+    async load(id) {
       if (id !== RESOLVED) return null;
-      for (const f of ['projects.json', 'site.json', 'labels/codes.json']) this.addWatchFile(dir(f));
+      await printing;
+      for (const f of ['projects.json', 'site.json']) this.addWatchFile(dir(f));
       return `export default ${JSON.stringify(load())};`;
     },
-    transformIndexHtml(html) {
+    async transformIndexHtml(html) {
+      await printing;
       const { strings: t } = load();
       return html
         .replace('<!--@collection-->', collectionHtml())
@@ -306,15 +314,55 @@ export function contentPlugin(options: { includeUnpublished: boolean }): Plugin 
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const url = decodeURIComponent((req.url || '').split('?')[0]).replace(/^\//, '');
-        const file = files().get(url);
+        let file: string | undefined;
+        try {
+          file = files().get(url);
+        } catch {
+          // The content is being printed again, or needs fixing; the page itself says which.
+        }
         if (!file) return next();
         res.setHeader('Content-Type', MIME[path.extname(file)] ?? 'application/octet-stream');
         fs.createReadStream(file).pipe(res);
       });
+
+      // While `npm run dev` is on, the cans and the machine's sign are printed
+      // again whenever content/ changes, so an edit shows up without another
+      // command. Only the collection's can pictures wait for `npm run cans`.
+      const isInput = (f: string) => /[\\/]content[\\/](site\.json|projects\.json|wraps[\\/][^\\/]+\.svg)$/.test(f);
+      const print = async () => {
+        try {
+          load();
+          return;
+        } catch (error) {
+          if (!(error as { stale?: boolean }).stale) {
+            server.config.logger.error(`\n${(error as Error).message}\n`);
+            return;
+          }
+        }
+        server.config.logger.info('content/ changed: printing the cans again...', { timestamp: true });
+        try {
+          const { drawAll } = await import('../scripts/make-cans.mjs');
+          const { unpictured } = await drawAll({ log: () => {} });
+          server.config.logger.info(`printed.${unpictured.length ? ` The collection shows ${unpictured.length === 1 ? 'one can' : `${unpictured.length} cans`} flat until you run: npm run cans` : ''}`, { timestamp: true });
+        } catch (error) {
+          server.config.logger.error(`\n${(error as Error).message}\n`);
+        }
+      };
+      printing = print();
       server.watcher.add(dir());
-      server.watcher.on('change', (f) => {
-        if (f.startsWith(dir())) server.ws.send({ type: 'full-reload' });
-      });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const onChange = (f: string) => {
+        if (!f.startsWith(dir()) || !isInput(f)) return;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          printing = printing.then(print).then(() => {
+            const module = server.moduleGraph.getModuleById(RESOLVED);
+            if (module) server.moduleGraph.invalidateModule(module);
+            server.ws.send({ type: 'full-reload' });
+          });
+        }, 120);
+      };
+      for (const event of ['change', 'add', 'unlink'] as const) server.watcher.on(event, onChange);
     },
     generateBundle() {
       for (const [fileName, file] of files()) {

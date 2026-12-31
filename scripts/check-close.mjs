@@ -13,7 +13,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { launch, sleep } from './lib/cdp.mjs';
-const [base = 'http://127.0.0.1:4173', out = fs.mkdtempSync(path.join(os.tmpdir(), 'homepage-close-'))] = process.argv.slice(2);
+const [base = 'http://127.0.0.1:4173', out = fs.mkdtempSync(path.join(os.tmpdir(), 'vending-close-'))] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
 const SLOW = 120000;
 let bad = 0;

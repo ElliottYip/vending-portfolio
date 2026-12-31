@@ -39,7 +39,7 @@ export async function launch({ width = 1440, height = 900, port = 9343, profile,
   const chrome = findBrowser();
   if (!chrome) throw new Error('No Chromium-based browser (Chrome, Edge, Chromium, Brave) was found. Install one, or set CHROME to the path of one.');
   const ownProfile = !profile;
-  profile ??= fs.mkdtempSync(path.join(os.tmpdir(), 'homepage-chrome-'));
+  profile ??= fs.mkdtempSync(path.join(os.tmpdir(), 'vending-chrome-'));
   const proc = spawn(
     chrome,
     [

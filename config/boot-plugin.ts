@@ -67,7 +67,7 @@ const STYLE = '.booting .collection,.booting .about,.booting .contact{display:no
 export function bootPlugin(options: { images: () => string[]; slugs: () => string[] }): Plugin {
   let root = process.cwd();
   return {
-    name: 'homepage-boot',
+    name: 'vending-boot',
     config(config) {
       root = path.resolve(config.root ?? process.cwd());
       return { define: { __MODELS__: JSON.stringify(modelUrls(root)) } };

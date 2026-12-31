@@ -1,14 +1,97 @@
-# vending-portfolio
+# Vending Portfolio
 
-A portfolio site in the shape of a vending machine standing in a desert at night. Every can is a project: walk up, pick one, take it out, peel its label.
+A portfolio that is a vending machine. It stands in a desert at night; you walk up to it, pick a project off the shelf, take the can in your hand and peel its label to read what the project is.
 
-The docs are being written. Until they land, the short version:
+![The machine at night, stocked with twelve sample cans](docs/cover.jpg)
+
+Everything personal lives in two JSON files. Change the name and the sign on the machine, the neon beside the walk and the plate under the keys change with it. Describe a project and one command prints its can.
+
+First used at [yilunye.com](https://yilunye.com).
+
+**[简体中文](README.zh-CN.md)**
+
+## What you get
+
+- A real-time 3D scene (three.js): the far view with a neon sign, the walk up, the machine with its dot-matrix screen, shelves and pickup bay.
+- Cans you can take out, turn, and peel. Under the label: the problem the project solves, then its page.
+- A Collection page that is plain HTML, so it works with no JavaScript and no WebGL, and search engines can read it.
+- Keyboard all the way through, a reduced-motion mode, and a phone layout.
+- A can printer: eleven layouts, eleven fonts, your colours. Or drop in your own SVG.
+- No backend, no tracking, no web fonts fetched from anywhere. The build is a folder of static files.
+
+## Run it in five minutes
+
+You need [Node.js](https://nodejs.org) 22 or newer.
 
 ```sh
-npm ci           # Node 22 or newer
-npm run dev      # http://127.0.0.1:5173
+git clone https://github.com/<you>/vending-portfolio.git
+cd vending-portfolio
+npm install
+npm run dev
 ```
 
-Everything the site says is in two files, `content/site.json` (your name, the neon sign, About, Contact) and `content/projects.json` (one entry per can). After changing them run `npm run cans`, which prints the cans and the machine's sign again, then `npm run build`.
+Open the address it prints (usually `http://127.0.0.1:5173`). You should see the machine with twelve sample cans.
 
-Code is MIT licensed. The fonts in `fonts/` and `src/fonts/` are under the SIL Open Font License; their licences are in `fonts/licenses/`.
+## Make it yours
+
+1. Open `content/site.json`. Change `name`, the two `neon` lines, `tagline`, `about`, `contact` and `qr.url`.
+2. Open `content/projects.json`. Replace the sample projects with yours: 1 to 16 of them. Shelf places without a project get a plain aluminium can.
+3. Save. While `npm run dev` is running, the cans, the sign and the plate are redrawn on their own and the page reloads. Without the dev server, run `npm run cans`.
+4. `npm run build` puts the finished site in `dist/`.
+
+If you get something wrong (a missing comma, a colour that is not a colour, a seventeenth project) the message says which file, which project and what to write instead.
+
+- [docs/CONTENT.md](docs/CONTENT.md): every field of the two files.
+- [docs/CANS.md](docs/CANS.md): the layouts, fonts and colours of a can, and how to draw one yourself.
+- [docs/DEPLOY.md](docs/DEPLOY.md): Vercel, Netlify, GitHub Pages, or any web server.
+- [docs/ASSETS.md](docs/ASSETS.md): where each model, texture and font comes from.
+
+## A can in thirty seconds
+
+```json
+{
+  "slug": "night-bus",
+  "title": "Night Bus",
+  "category": "Transit app",
+  "question": "When is the last bus home, really?",
+  "problem": "Timetables stop being true after midnight. …",
+  "description": "Night Bus is …",
+  "link": "https://example.com/night-bus",
+  "can": { "layout": "motif", "motif": "bus", "colors": ["#0f1b3d", "#ffd23f", "#f4f1e8"] }
+}
+```
+
+```sh
+npm run cans
+```
+
+That prints the full wrap (front, back panel with a QR code, small print), the small picture for the shelf, the flat label that peels off, and the two still pictures of the can for the Collection page.
+
+![The twelve sample cans](docs/cans.jpg)
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | The site on your machine, redrawn as you edit `content/`. |
+| `npm run cans` | Checks `content/` and prints every can that changed. |
+| `npm run build` | Type-checks, builds to `dist/`, and checks the result. |
+| `npm run preview` | Serves `dist/` the way a host would. |
+| `npm run check` | Types only. |
+| `npm run check:content` | Fails if the printed cans are behind `content/`. |
+
+## Browsers and limits
+
+- Current Chrome, Edge, Firefox and Safari, desktop and phone. The 3D scene needs WebGL 2; without it visitors get the Collection page, which has everything.
+- The lettering on cans and on the machine covers Latin, with accents; the small print also covers Greek and Cyrillic. The neon sign has capitals, digits and a little punctuation. Names in other scripts (Chinese, Japanese, Arabic …) work in the page text, and on a can if you draw that can yourself as an SVG; on the machine's sign use a Latin spelling (`marquee.name`).
+- The machine holds 16 cans. That is the model, not a setting.
+- The two still pictures of each can on the Collection page are rendered with a Chromium-based browser on your machine (Chrome, Edge, Chromium or Brave). Without one, `npm run cans` still prints everything else and says so; the Collection then shows the flat label.
+- The scene is about 1 MB of JavaScript (three.js) and 0.9 MB of models, loaded after the first paint.
+
+## Licence
+
+The code, the models and the textures are under the [MIT licence](LICENSE).
+
+The fonts in `fonts/` and `src/fonts/` keep their own licence, the SIL Open Font License 1.1. Each one is listed in [fonts/README.md](fonts/README.md) with its licence text in `fonts/licenses/`.
+
+The twelve sample projects are made up. Any likeness to a real product is an accident.

@@ -1,7 +1,7 @@
 // Shelf codes, worked out from the list of published projects.
 //
 // One rule, used by the site (config/content-plugin.ts), by the label and
-// plate generator (scripts/make-labels.mjs) and by scripts/check-dist.mjs:
+// plate generator (scripts/make-cans.mjs) and by scripts/check-dist.mjs:
 //
 // - Published projects keep the order of content/projects.json and are shared
 //   between the four shelves as evenly as they go, fuller shelves first.
@@ -90,5 +90,5 @@ export function printed(code, copy, strings, soon = false, design = '') {
 
 /** The same for the machine's own lettering: the sign, and the plate with its count of works. */
 export function machineMark(site, count) {
-  return crypto.createHash('sha256').update(JSON.stringify([site.marquee, site.plate, count, 'machine-art-2'])).digest('hex').slice(0, 16);
+  return crypto.createHash('sha256').update(JSON.stringify([site.marquee, site.plate, count, 'machine-art-3'])).digest('hex').slice(0, 16);
 }

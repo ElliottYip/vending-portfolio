@@ -17,7 +17,7 @@ import type { Signal } from './tube-text';
  *
  * The 3D sign (src/three/sign.ts) plays it softened while the sign catches on
  * a first visit, and borrows the single dips for tubes that are losing power.
- * To change the rhythm, change the numbers in `RHYTHM`.
+ * To change the rhythm, change the numbers in `RHYTHM` and in `catching`.
  */
 
 /** Samples per second. */
@@ -61,8 +61,7 @@ function seeded(seed: number) {
 }
 
 /** The whole sequence: `length` rows of `columns` numbers. */
-function strike(seed: number): Signal[] {
-  const R = RHYTHM;
+function strike(seed: number, R: typeof RHYTHM): Signal[] {
   const random = seeded(seed);
   const between = ([from, to]: number[]) => from + (to - from) * random();
   const whole = (range: number[]) => Math.round(between(range));
@@ -124,8 +123,23 @@ function strike(seed: number): Signal[] {
   );
 }
 
-/** The sequence the sign catches to. */
-export const catching: Signal[] = strike(20261231);
+/**
+ * The sequence the sign catches to: the same rules played quickly, a little
+ * over a second from dark to steadily on, so nobody waits for the page.
+ */
+export const catching: Signal[] = strike(20261231, {
+  ...RHYTHM,
+  length: 28,
+  first: [1, 9, 15],
+  tries: [1, 2],
+  tryFor: [1, 3],
+  gapFor: [1, 2],
+  climb: [2, 5],
+  dips: 0,
+});
+
+/** A longer, unhurried run of the same tubes. The sign takes its single dips from this one. */
+export const flickers: Signal[] = strike(20270101, RHYTHM);
 
 /** Seconds to samples. */
 export const toFrame = (seconds: number) => (seconds * 1000) / frameDuration;

@@ -9,7 +9,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { launch, sleep } from './lib/cdp.mjs';
-const [base = 'http://127.0.0.1:4173', out = fs.mkdtempSync(path.join(os.tmpdir(), 'homepage-select-')), tag = 'select', w = '1440', h = '900', dpr = '1'] = process.argv.slice(2);
+const [base = 'http://127.0.0.1:4173', out = fs.mkdtempSync(path.join(os.tmpdir(), 'vending-select-')), tag = 'select', w = '1440', h = '900', dpr = '1'] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
 const W = +w, H = +h;
 const page = await launch({ width: W, height: H, port: 9400 + Math.floor(Math.random() * 400) });

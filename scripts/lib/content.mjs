@@ -8,7 +8,7 @@
 //                           how its can is printed
 //
 // Everything that reads content goes through `loadContent`: the site
-// (config/content-plugin.ts), the can printer (scripts/make-labels.mjs) and
+// (config/content-plugin.ts), the can printer (scripts/make-cans.mjs) and
 // the check of a finished build (scripts/check-dist.mjs). The words of the
 // interface itself (buttons, hints, screen reader text) are in src/strings.json.
 import crypto from 'node:crypto';

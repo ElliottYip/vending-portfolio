@@ -19,7 +19,7 @@ import qrcode from 'qrcode-generator';
 import { BAND, SILVER_INK, WRAP } from './wrap.mjs';
 
 /** Raised whenever a layout draws differently, so every can is printed again. */
-export const ART_VERSION = 1;
+export const ART_VERSION = 2;
 
 const fontDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'fonts');
 
@@ -332,7 +332,7 @@ export const LAYOUTS = {
       const [g, a] = k.c;
       const b = k.c[2] ?? a;
       const title = FONTS[k.font].caps ? k.title.toUpperCase() : k.title;
-      const block = stack(k.font, lines(title, 3), { x: FX, y: 640, width: 610, height: 700, most: 520, gap: 0.2, fill: a });
+      const block = stack(k.font, lines(title, 3), { x: FX, y: 630, width: 660, height: 760, most: 560, gap: 0.2, fill: a });
       return (
         ground(g) +
         band(0, 62, b) +
@@ -356,19 +356,20 @@ export const LAYOUTS = {
       const title = FONTS[k.font].caps ? k.title.toUpperCase() : k.title;
       const rows = lines(title, 2);
       const cap = capOf(k.font);
-      const long = 900;
-      const size = Math.min(...rows.map((row) => fit(k.font, row, long, 330)), 520 / (rows.length * cap + (rows.length - 1) * 0.14));
+      const long = 940;
+      const size = Math.min(...rows.map((row) => fit(k.font, row, long, 400)), 560 / (rows.length * cap + (rows.length - 1) * 0.14));
       const gap = size * 0.14;
       const across = rows.length * size * cap + (rows.length - 1) * gap;
-      const left = FX - 52 - across / 2;
+      // The name, a rule and the category, centred together on the front.
+      const left = FX - (across + 46 + 6 + 62) / 2;
       let out = ground(g);
       rows.forEach((row, i) => {
         const base = left + (i + 1) * size * cap + i * gap;
-        out += text(k.font, row, { x: base, y: 1130, size, fill: a, anchor: 'start', rotate: -90 });
+        out += text(k.font, row, { x: base, y: 1155, size, fill: a, anchor: 'start', rotate: -90 });
       });
       const rule = left + across + 46;
-      out += rect(rule, 230, 6, 900, b);
-      out += text('bold', k.category.toUpperCase(), { x: rule + 62, y: 1130, size: 34, spacing: 0.14, fill: b, anchor: 'start', rotate: -90 });
+      out += rect(rule, 215, 6, 940, b);
+      out += text('bold', k.category.toUpperCase(), { x: rule + 62, y: 1155, size: 34, spacing: 0.14, fill: b, anchor: 'start', rotate: -90 });
       out += band(150, 10, a) + band(H - 150, 10, a);
       return out;
     },
@@ -497,8 +498,8 @@ export const LAYOUTS = {
       const dark = luminance(sky) < 0.2;
       let out = ground(g);
       if (dark) for (let i = 0; i < 70; i++) out += circle(k.random() * W, 40 + k.random() * 640, 2 + k.random() * 3.5, mix(sky, ink, 0.55 + k.random() * 0.4));
-      out += circle(FX + 190, 300, 104, disc);
-      if (dark) out += circle(FX + 232, 268, 92, sky);
+      out += circle(FX + 200, 250, 96, disc);
+      if (dark) out += circle(FX + 240, 220, 86, sky);
       const turn = Math.PI * 2;
       const phase = [k.random() * turn, k.random() * turn, k.random() * turn];
       const layers = [0.6, 0.3, 0].map((t) => mix(a, sky, t));
@@ -544,7 +545,7 @@ export const LAYOUTS = {
         });
       }
       const rows = lines(k.title, 2);
-      const block = stack(k.font, rows, { x: FX, y: 560, width: 620, height: 330, most: 210, gap: 0.42, fill: ink, even: true });
+      const block = stack(k.font, rows, { x: FX, y: 520, width: 680, height: 400, most: 250, gap: 0.42, fill: ink, even: true });
       return out + block.svg + small(k.category, { x: FX, y: 1186, fill: readable(layers[2], CREAM, INK), width: 600 });
     },
   },
@@ -599,10 +600,10 @@ export const LAYOUTS = {
       let out = ground(g);
       const step = W / 48;
       for (let row = 0; row < 30; row++) for (let col = 0; col < 48; col++) out += circle(col * step + step / 2, 22 + row * step, 3, mix(back, a, 0.22));
-      const left = FX - 316;
-      const top = 250;
-      const wide = 632;
-      const tall = 870;
+      const left = FX - 340;
+      const top = 230;
+      const wide = 680;
+      const tall = 910;
       out += rect(left, top, wide, tall, back, 18);
       out += `<rect x="${n(left)}" y="${top}" width="${wide}" height="${tall}" rx="18" fill="none" stroke="${a}" stroke-width="6"/>`;
       out += rect(left, top + 76, wide, 6, a);
@@ -611,16 +612,16 @@ export const LAYOUTS = {
       out += text('mono', '$ open', { x: left + 44, y: top + 160, size: 40, fill: dim, anchor: 'start' });
       const title = k.title.toUpperCase();
       const rows = lines(title, 3);
-      const block = stack(k.font, rows, { x: left + 44, y: top + 400, width: wide - 88, height: 330, most: 190, gap: 0.42, fill: bright, anchor: 'start', even: true });
+      const block = stack(k.font, rows, { x: left + 44, y: top + 410, width: wide - 88, height: 360, most: 210, gap: 0.42, fill: bright, anchor: 'start', even: true });
       out += block.svg;
       out += rect(left + 44, block.bottom + 34, 66, 14, a);
-      out += text('mono', `// ${k.category.toLowerCase()}`, { x: left + 44, y: top + 660, size: fit('mono', `// ${k.category.toLowerCase()}`, wide - 88, 38), fill: a, anchor: 'start' });
+      out += text('mono', `// ${k.category.toLowerCase()}`, { x: left + 44, y: top + 690, size: fit('mono', `// ${k.category.toLowerCase()}`, wide - 88, 38), fill: a, anchor: 'start' });
       // A bar code made from the project's name.
       let x = left + 44;
       while (x < left + wide - 50) {
         const w = 4 + Math.floor(k.random() * 4) * 4;
         if (x + w > left + wide - 44) break;
-        out += rect(x, top + 720, w, 96, k.random() < 0.72 ? a : back);
+        out += rect(x, top + 750, w, 100, k.random() < 0.72 ? a : back);
         x += w + 4;
       }
       return out;
@@ -640,7 +641,7 @@ export const LAYOUTS = {
       const letter = [...k.title][0].toUpperCase();
       const size = Math.min(1000, fit(k.font, letter, 520, 1000));
       const cap = capOf(k.font);
-      out += text(k.font, letter, { x: FX, y: 600 + (size * cap) / 2, size, fill: b, stroke: seen(g), strokeWidth: 0 });
+      out += text(k.font, letter, { x: FX, y: 600 + (size * cap) / 2, size, fill: b });
       const label = k.title.toUpperCase();
       const wide = Math.min(600, widthOf('bold', label, 44, 0.16) + 110);
       out += rect(FX - wide / 2, 1040, wide, 92, b, 46);
@@ -763,7 +764,7 @@ function qrPath(url, x, y, size) {
 
 /**
  * The "ingredients": the name, the question, what goes in and comes out, and the QR code.
- * One plain group with id="ingredients", which scripts/make-labels.mjs leaves out for a can that is only announced.
+ * One plain group with id="ingredients", which scripts/make-cans.mjs leaves out for a can that is only announced.
  */
 function backPanel({ title, question, facts, strings, qr, paper, ink }) {
   const wide = 720;

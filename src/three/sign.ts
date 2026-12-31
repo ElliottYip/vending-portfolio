@@ -23,7 +23,7 @@ import {
 } from 'three';
 import { clamp, lerp, smooth } from '../motion';
 import outlines from '../neon/assets/outlines.json';
-import { catching, toFrame, toSeconds } from '../neon/tube-timing';
+import { catching, flickers, toFrame, toSeconds } from '../neon/tube-timing';
 import { FAR_AZIMUTH, MACHINE, applyPose, makePose, walkPose } from './camera';
 import { GROUND_DECLARATIONS, GROUND_SURFACE, type GroundTextures } from './desert/ground';
 
@@ -497,13 +497,13 @@ void main() {
 `;
 
 /**
- * Every stretch of the catching rhythm in which one tube, having been on, dips and
+ * Every stretch of the long rhythm in which one tube, having been on, dips and
  * comes back: the brightness of that tube sample by sample, ending on. Only
  * dips with a single way down and a single way up are kept, so one flicker is
  * two changes of light, well inside three a second.
  */
 function recordedDips(): number[][] {
-  const rows = catching;
+  const rows = flickers;
   const dips: number[][] = [];
   for (let column = 0; column < rows[0].length; column++) {
     const trace = rows.map((row) => row[column]);

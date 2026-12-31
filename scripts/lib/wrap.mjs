@@ -1,4 +1,4 @@
-// The measures of a can's print, shared by what draws it (scripts/make-labels.mjs),
+// The measures of a can's print, shared by what draws it (scripts/make-cans.mjs),
 // what checks it (scripts/check-dist.mjs) and the page (src/three/print.ts has
 // the same numbers in metres).
 

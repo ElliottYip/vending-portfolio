@@ -16,7 +16,8 @@ export default defineConfig(({ command }) => {
       assetsInlineLimit: 0,
       chunkSizeWarningLimit: 960,
     },
-    server: { host: '127.0.0.1' },
+    // WATCH_POLL=1 is for places where file changes are not announced (some network drives, containers, WSL 1).
+    server: { host: '127.0.0.1', watch: process.env.WATCH_POLL ? { usePolling: true, interval: 300 } : undefined },
     preview: { host: '127.0.0.1' },
   };
 });

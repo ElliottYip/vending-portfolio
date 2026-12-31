@@ -1,7 +1,7 @@
 # Bakes the light inside the machine's cabinet with Blender's Cycles.
 #
-#   npm run bake:light                      (needs Blender; see package.json)
-#   Blender -b -P scripts/bake-cabinet-light.py -- [--out DIR] [--work DIR] [--samples N] [--reference-only]
+#   (needs Blender 4 or newer; not needed to use the template, only to change where cans stand)
+#   blender -b -P scripts/bake-cabinet-light.py -- [--out DIR] [--work DIR] [--samples N] [--reference-only]
 #
 # The site no longer lights the shelves with point lights. The light that the
 # lamps you can see in the cabinet throw on the cans, the shelves and the walls

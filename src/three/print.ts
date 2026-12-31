@@ -5,7 +5,7 @@
 // whatever the artwork leaves clear is the bare can.
 //
 // The artwork is one picture of the whole way round (see
-// scripts/make-labels.mjs). Round the can it is placed by angle, so it
+// scripts/make-cans.mjs). Round the can it is placed by angle, so it
 // narrows with the can at the shoulder and the foot as a real print does;
 // up and down it is placed by height.
 import { Color, Vector4, type MeshPhysicalMaterial, type Texture } from 'three';
@@ -40,7 +40,7 @@ export const INK_LIGHT = { gain: 0.74, from: 0.9, edge: 1.05, lean: 0.2, rim: 0.
  * artwork's copy in content/wraps has it as its ground). It is matt like the
  * rest of the print, but as silver ink does it still shows the lamp faintly:
  * a soft lighter band on the lamp's side and a soft darker one past the
- * middle, as in the artist's pictures of these cans. `bands` are those, each
+ * middle. `bands` are those, each
  * as how much lighter, where across the can (-1 left edge, 1 right) and how wide.
  * The colour is the one scripts/lib/wrap.mjs names SILVER_INK.
  */

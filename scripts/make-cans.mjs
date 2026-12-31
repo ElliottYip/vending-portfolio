@@ -46,7 +46,7 @@ import sharp from 'sharp';
 import { drawWrap } from './lib/can-art.mjs';
 import { assignCodes, countWord, machineMark, printed } from './lib/codes.mjs';
 import { designOf, loadContent } from './lib/content.mjs';
-import { marqueeSvg, plateSvg } from './lib/machine-art.mjs';
+import { fixedPictures, marqueeSvg, plateSvg } from './lib/machine-art.mjs';
 import { readGlb, readImage, replaceImage, writeGlb } from './lib/pack-glb.mjs';
 import { BAND, FLAT, PRINT, SILVER_INK, THUMB, WRAP } from './lib/wrap.mjs';
 
@@ -152,13 +152,13 @@ async function draw(svg) {
     // WebP, all but lossless: no pixel is more than 2 in 255 from what was drawn, at half the
     // size of the PNG. This one is only ever shown as a picture on the page; the two the
     // machine prints from stay PNG, exact.
-    .webp({ nearLossless: true, quality: 60, effort: 6 })
+    .webp({ nearLossless: true, quality: 60, effort: 3 })
     .toBuffer();
   return { print, thumb, flat, paper: mean.map(toLinear), ground };
 }
 
 /** Draws every can, the machine's sign and its plate. With `check`, writes nothing and reports what is out of date. */
-export async function drawAll({ check = false, eject = [] } = {}) {
+export async function drawAll({ check = false, eject = [], log = console.log } = {}) {
   const { site, registry, copy } = loadContent(root);
   const coded = assignCodes(registry);
   const published = coded.filter((p) => p.visibility === 'public').length;
@@ -210,6 +210,11 @@ export async function drawAll({ check = false, eject = [] } = {}) {
       for (const [name, key] of files) changed = put(at('content', 'labels', `${p.slug}.${name}`), made[key]) || changed;
       entry = { paper: made.paper, ground: made.ground };
       if (!changed) stale.push(`content/labels/codes.json (${p.slug})`);
+      // Its picture in the collection shows the old print: taken away until it is drawn again.
+      for (const name of [`${p.slug}.webp`, `${p.slug}.turn.webp`]) {
+        const picture = at('content', 'cans', name);
+        if (changed && !check && fs.existsSync(picture)) fs.rmSync(picture);
+      }
     }
     codes[p.slug] = {
       code: p.code,
@@ -222,7 +227,7 @@ export async function drawAll({ check = false, eject = [] } = {}) {
       ground: entry.ground,
       art: own ? sha(svg).slice(0, 16) : null,
     };
-    console.log(`${p.code}  ${p.visibility === 'public' ? '      ' : 'draft '} ${p.slug.padEnd(22)} ${own ? 'content/wraps' : (p.can.layout ?? 'bigtype').padEnd(13)}${soon ? '  coming soon: no back' : ''}${changed ? '  (printed)' : ''}`);
+    log(`${p.code}  ${p.visibility === 'public' ? '      ' : 'draft '} ${p.slug.padEnd(22)} ${own ? 'content/wraps' : (p.can.layout ?? 'bigtype').padEnd(13)}${soon ? '  coming soon: no back' : ''}${changed ? '  (printed)' : ''}`);
   }
 
   // The machine's own lettering: the lit sign and the plate.
@@ -233,11 +238,12 @@ export async function drawAll({ check = false, eject = [] } = {}) {
   const model = at('public', 'models', 'machine.glb');
   let glb = readGlb(model);
   let wrote = false;
-  for (const [name, picture] of [['Marquee', marquee], ['Serial', plate]]) {
+  const fixed = machineKept ? [] : await Promise.all(Object.entries(fixedPictures()).map(async ([name, svg]) => [name, await render(svg)]));
+  for (const [name, picture] of [['Marquee', marquee], ['Serial', plate], ...fixed]) {
     // Compared by what they were drawn from, not byte for byte: two computers may round a pixel differently.
     if (machineKept) continue;
     if (readImage(glb, name).equals(picture)) continue;
-    stale.push(`public/models/machine.glb (${name === 'Marquee' ? 'sign' : 'plate'})`);
+    stale.push(`public/models/machine.glb (${name === 'Marquee' ? 'sign' : name === 'Serial' ? 'plate' : name})`);
     if (!check) {
       glb = replaceImage(glb, name, picture);
       wrote = true;
@@ -264,29 +270,33 @@ export async function drawAll({ check = false, eject = [] } = {}) {
       if (!check) fs.rmSync(path.join(pictures, name));
     }
   }
-  console.log(`machine: "${site.marquee.name}" on the sign, ${countWord(published).toUpperCase()} WORKS on the plate`);
+  log(`machine: "${site.marquee.name}" on the sign, ${countWord(published).toUpperCase()} WORKS on the plate`);
 
   if (check && stale.length) {
     console.error(`Out of date:\n  ${stale.join('\n  ')}\nRun: npm run cans`);
     process.exit(1);
   }
-  console.log(check ? 'Up to date.' : stale.length ? `Wrote ${stale.length} file${stale.length > 1 ? 's' : ''}.` : 'Nothing to print: everything is up to date.');
-  return { changed: stale.length > 0, slugs: coded.map((p) => p.slug) };
+  log(check ? 'Up to date.' : stale.length ? `Wrote ${stale.length} file${stale.length > 1 ? 's' : ''}.` : 'Nothing to print: everything is up to date.');
+  // The cans that have no picture for the collection (yet, or any more).
+  const unpictured = coded.map((p) => p.slug).filter((slug) => !fs.existsSync(at('content', 'cans', `${slug}.webp`)));
+  return { changed: stale.length > 0, unpictured };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const check = args.includes('--check');
   const eject = args.flatMap((a, i) => (args[i - 1] === '--eject' ? [a] : []));
+  let result;
   try {
-    await drawAll({ check, eject });
+    result = await drawAll({ check, eject });
   } catch (error) {
     // A mistake in the content is told in plain words, without a stack trace.
     console.error(`\n${error.name === 'ContentError' ? error.message : error.stack}\n`);
     process.exit(1);
   }
-  if (!check && !args.includes('--no-pictures')) {
+  if (!check && !args.includes('--no-pictures') && result.unpictured.length) {
+    console.log(`Drawing the collection's picture of ${result.unpictured.length === 1 ? 'one can' : `${result.unpictured.length} cans`}...`);
     const { drawPictures } = await import('./prerender-cans.mjs');
-    process.exit(await drawPictures({ missingBrowserIsFine: true }));
+    process.exit(await drawPictures({ only: result.unpictured, missingBrowserIsFine: true }));
   }
 }

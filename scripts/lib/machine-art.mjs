@@ -58,10 +58,38 @@ export function plateSvg(lines, count) {
     '<rect x="0" y="0" width="1266" height="312" fill="#101823"/>' +
     `<g transform="translate(33 44) scale(1.15)"><path d="${STAR}" fill="#efe2c5"/></g>` +
     row(323, 93, 57, 'bold', 1, lines.title.replace('{COUNT}', word)) +
-    row(326, 180, 37, 'medium', 2, lines.works.replace('{COUNT}', word)) +
+    row(326, 180, 37, 'medium', 2, lines.works.replace('{COUNT}', word).replace(/^(ONE\s+)WORKS\b/, count === 1 ? '$1WORK' : '$&')) +
     row(326, 247, 33, 'medium', 2, lines.spec.replace('{COUNT}', word)) +
     '</svg>'
   );
+}
+
+/**
+ * The lettering that never changes: the words over the three keys, the shelf
+ * codes, PICK UP on the bay and VEND on the red key. Each is one picture in the
+ * model, drawn here so that all the machine's lettering comes from the fonts
+ * in fonts/. Sizes and places are the model's: its parts are mapped onto these
+ * pictures as they are.
+ */
+export function fixedPictures() {
+  const NAVY = '#071b42';
+  const ICE = '#e6fbff';
+  /** A word of capitals `cap` pixels high, spaced out to be exactly `wide`, centred on `cx` with its baseline at `y`. */
+  const word = (weight, string, cx, y, cap, wide, fill) => {
+    const size = cap / lettering.capOf(weight);
+    const natural = lettering.widthOf(weight, string, size);
+    const spacing = string.length > 1 ? (wide - natural) / (string.length - 1) / size : 0;
+    return lettering.text(weight, string, { x: cx, y, size, spacing, fill });
+  };
+  const sheet = (width, height, fill, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="${fill}"/>${body}</svg>`;
+  let codes = '';
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 5; col++) codes += lettering.text('bold', `${'ABCD'[row]}${col + 1}`, { x: col * 256 + 128, y: row * 128 + 97, size: 68 / lettering.capOf('bold'), fill: ICE });
+  return {
+    Controls: sheet(1536, 112, '#899499', word('bold', 'PREV', 163.5, 80, 38, 151, NAVY) + word('bold', 'NEXT', 496, 80, 38, 150, NAVY) + word('bold', 'DISPENSE', 1274.5, 80, 38, 291, NAVY)),
+    Index: sheet(1280, 512, '#091920', codes),
+    Pickup: sheet(1024, 160, '#111822', word('medium', 'PICK UP', 513, 113, 60, 482, ICE)),
+    Vend: sheet(512, 160, '#ff5809', word('bold', 'VEND', 253, 118, 76, 302, NAVY)),
+  };
 }
 
 /** Makes sure every font the machine's pictures need can be read. */
