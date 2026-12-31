@@ -16,6 +16,8 @@ import { launch, sleep } from './lib/cdp.mjs';
 const [base = 'http://127.0.0.1:4173', out = fs.mkdtempSync(path.join(os.tmpdir(), 'vending-close-'))] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
 const SLOW = 120000;
+/** How many cans are spent on meeting the half second in which the paper comes across. */
+const TRIES = 4;
 let bad = 0;
 const say = (ok, name, note = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${note ? ': ' + note : ''}`); return ok; };
 
@@ -50,7 +52,8 @@ async function run({ W, H, dpr, touch }) {
   };
   const stays = async (name) => { await still(); await frames(4); const ok = await open(); if (!say(ok, `${tag}: ${name}`, ok ? 'the page stayed' : 'THE PAGE SHUT')) { await page.shot(path.join(out, `${tag}-${name.replace(/[^a-z0-9]+/gi, '-')}.png`)); await shut(); await take(); } return ok; };
   const shuts = async (name) => { const ok = await until(`!location.hash.startsWith('#/project/')`, 15000); say(ok, `${tag}: ${name}`, ok ? 'the page shut' : 'THE PAGE STAYED'); if (!ok) { await page.shot(path.join(out, `${tag}-${name.replace(/[^a-z0-9]+/gi, '-')}.png`)); await page.key('Escape'); } await shut(); };
-  const toTorn = async () => { if (await page.eval(torn)) return; if (await page.eval(shown('pull'))) { await still(); await page.key('Enter'); } await until(torn); await rests('problem'); };
+  // Torn, and the paper all the way across: until it is, a click beside it is not taken (it is at the label, see src/detail.ts).
+  const toTorn = async () => { if (!(await page.eval(torn))) { if (await page.eval(shown('pull'))) { await still(); await page.key('Enter'); } await until(torn); } await rests('problem'); await until(`!document.getElementById('problem').getAnimations().some((a) => a.playState === 'running')`); };
 
   await page.goto(`${base}/?probe#/`, 1500);
   if (!(await until('!!(window.__scene && window.__scene.machine)'))) throw new Error('the machine did not load');
@@ -121,14 +124,24 @@ async function run({ W, H, dpr, touch }) {
       await stays('the can clicked to unroll it, and clicked again 1.5 s later'); }
     // The same without a clock: the very frames in which the paper is coming across.
     const coming = `!document.getElementById('problem').hidden && document.getElementById('problem').getAnimations().some((a) => a.playState === 'running')`;
+    // The paper takes under half a second, and a busy machine can step right over it. A click
+    // that came too late has tested nothing: it is tried again with a new can, and a moment
+    // that is never met is a failure, not a pass.
+    const soon = async (js, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (await page.eval(js)) return true; await sleep(15); } return false; };
     for (const where of ['the can', 'the card']) {
-      const { x, y, c } = await again();
-      await click(x, y);
-      const seen = await until(coming, 60000);
-      const at = where === 'the can' ? { x, y } : { x: c.left + c.width * 1.6, y };
-      await click(at.x, at.y);
-      const still1 = await page.eval(coming);
-      await stays(`${where} clicked while the paper is coming across${seen && still1 ? '' : ' (the moment was missed: too slow a machine)'}`);
+      const name = `${where} clicked while the paper is coming across`;
+      let met = false;
+      for (let attempt = 1; attempt <= TRIES && !met; attempt++) {
+        const { x, y, c } = await again();
+        await click(x, y);
+        const seen = await soon(coming, 60000);
+        const at = where === 'the can' ? { x, y } : { x: c.left + c.width * 1.6, y };
+        await click(at.x, at.y);
+        // Still coming across once the click is done: the click fell inside the moment.
+        met = seen && (await page.eval(coming));
+        if (met) await stays(name);
+      }
+      if (!met) say(false, `${tag}: ${name}`, `THE MOMENT WAS NOT MET in ${TRIES} tries: nothing was tested`);
     }
   }
   // 6. Torn open, a click on the empty part puts it away.

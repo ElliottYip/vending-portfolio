@@ -139,22 +139,48 @@ function picture(width: number, height: number) {
   return { texture, fill };
 }
 
+/**
+ * How long the background thread is waited for, milliseconds. It says so as
+ * soon as its script is running, and that is waited for a short while: a
+ * thread that never starts (its script did not arrive, the browser put it
+ * aside) has done no work, and nothing is lost by giving it up. Once it has
+ * started it is only arithmetic, and is given far longer than any machine
+ * needs: a slow one is left to finish, where giving up would mean working the
+ * same pixels out a second time on the page's own thread.
+ */
+const THREAD = { start: 4000, finish: 20000 };
+
 /** The pixels, from a background thread where there is one. */
 function pixelsOffThread() {
   return new Promise<ContactPixels>((resolve) => {
     let settled = false;
     let worker: Worker | null = null;
+    let timer = 0;
     const finish = (pixels?: ContactPixels) => {
       if (settled) return;
       settled = true;
+      window.clearTimeout(timer);
       worker?.terminate();
-      // Without a background thread the page works them out itself.
+      // Without a background thread, or with one that does not answer, the page
+      // works them out itself. The machine waits for these (`standing`), and
+      // must never wait for ever.
       resolve(pixels ?? contactPixels());
+    };
+    const within = (ms: number) => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => finish(), ms);
     };
     try {
       worker = new Worker(new URL('./contact.worker.ts', import.meta.url), { type: 'module' });
-      worker.onmessage = (event: MessageEvent<ContactPixels>) => finish(event.data);
+      worker.onmessage = (event: MessageEvent<ContactPixels | 'started'>) => {
+        if (event.data === 'started') {
+          if (!settled) within(THREAD.finish);
+        } else finish(event.data);
+      };
       worker.onerror = () => finish();
+      // An answer that could not be read is no answer.
+      worker.onmessageerror = () => finish();
+      within(THREAD.start);
       worker.postMessage(0);
     } catch {
       finish();

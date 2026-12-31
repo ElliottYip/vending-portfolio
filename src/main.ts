@@ -718,7 +718,7 @@ const detail = new DetailView({
     session.stage = 'hand';
     caught = scene.hand.hold();
     scene.invalidate();
-    return true;
+    return 'caught';
   },
   drag(dx) {
     if (session?.stage !== 'hand' || !scene) return;

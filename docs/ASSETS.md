@@ -6,8 +6,8 @@ Everything in this repository that is not code, one file at a time. Short versio
 
 | File | What it is | Where it comes from |
 | --- | --- | --- |
-| `public/models/machine.glb` | The vending machine: cabinet, glass, shelves, tubes, screen frame, keys, pickup bay, plate. About 0.7 MB, meshes compressed with meshopt. | Modelled in Blender by the project's author (the copyright holder named in `LICENSE`) for the site this template comes from, and exported to glTF. Released here under the MIT licence. |
-| `public/models/can.glb` | One 330 ml can: body, lid, tab. Used for every can. | Same: modelled in Blender by the author. MIT. |
+| `public/models/machine.glb` | The vending machine: cabinet, glass, shelves, tubes, screen frame, keys, pickup bay, plate. About 0.7 MB, meshes compressed with meshopt. | Built from nothing by the project's author (the copyright holder named in `LICENSE`), with Blender scripts written for it, for the site this template comes from, and exported to glTF. No model, texture or HDRI from anyone else was imported. Released here under the MIT licence. |
+| `public/models/can.glb` | One 330 ml can: body, lid, tab. Used for every can. | Same: built from nothing by the author with Blender scripts, nothing imported. MIT. |
 
 Pictures inside `machine.glb` (there are none in `can.glb`):
 

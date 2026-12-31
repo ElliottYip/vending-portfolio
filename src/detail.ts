@@ -35,7 +35,8 @@ export interface DetailHandlers {
   unroll(): void;
   /** The unrolled label was pressed: go on to the project. */
   enter(): void;
-  dragStart(): boolean;
+  /** False: no drag now. 'caught': the label was on its way back by itself and is held where it was. */
+  dragStart(): boolean | 'caught';
   /** `dx` is the horizontal drag distance in CSS pixels, never negative. */
   drag(dx: number): void;
   dragEnd(): void;
@@ -170,6 +171,9 @@ export class DetailView {
     this.sheet.hidden = true;
     this.pullLayer.hidden = true;
     this.problem.hidden = true;
+    // The paper's turn ends with it: the next thing shown is not held up by this one's last moments.
+    this.across?.cancel();
+    this.across = null;
     this.returnFocus?.focus({ preventScroll: true });
     this.returnFocus = null;
   }
@@ -360,13 +364,14 @@ export class DetailView {
 
   private bindDrag() {
     const layer = this.pullLayer;
-    let start: { x: number; y: number; id: number; button: boolean } | null = null;
+    let start: { x: number; y: number; id: number; button: boolean; caught: boolean } | null = null;
     let moved = false;
     layer.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      if (!this.on.dragStart()) return;
+      const held = this.on.dragStart();
+      if (!held) return;
       // The button says "Drag the label", so a drag may begin on it as well as on the can.
-      start = { x: e.clientX, y: e.clientY, id: e.pointerId, button: !!(e.target as HTMLElement).closest('button') };
+      start = { x: e.clientX, y: e.clientY, id: e.pointerId, button: !!(e.target as HTMLElement).closest('button'), caught: held === 'caught' };
       moved = false;
       layer.setPointerCapture(e.pointerId);
       layer.classList.add('is-dragging');
@@ -406,10 +411,12 @@ export class DetailView {
     // of; a press that had not moved is nothing, and above all not a click.
     layer.addEventListener('pointercancel', (e) => {
       if (!start || e.pointerId !== start.id) return;
+      const at = start;
       start = null;
       layer.classList.remove('is-dragging');
       keepFocus();
-      if (moved) this.on.dragEnd();
+      // A label that was stopped on its way back goes on back: it is not left half open.
+      if (moved || at.caught) this.on.dragEnd();
     });
   }
 
