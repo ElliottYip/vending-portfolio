@@ -35,7 +35,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assignCodes, countWord } from './lib/codes.mjs';
 import { loadContent } from './lib/content.mjs';
+import { nameOfFont, namesIn, noticesText } from './lib/notices.mjs';
 import { outOfDate, readRecord } from './lib/printed.mjs';
+
+const NOTICES = 'THIRD-PARTY-NOTICES.txt';
 
 /** The folder that holds content/. `loadRules` may be given another, for the tests. */
 let root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -240,6 +243,14 @@ function check(dist, { rules, pictures, published, withheld, text, behind }) {
   if (!fs.existsSync(path.join(dist, 'index.html'))) return [`${dist} has no index.html. Run the build first.`];
   const files = walk(dist);
   const hashes = new Map(pictures.filter((p) => p.hash).map((p) => [p.hash, p]));
+  // The licences of others, if the file is exactly the one the build writes (see below).
+  let noticesAreOurs = false;
+  try {
+    const said = fs.readFileSync(path.join(dist, NOTICES), 'utf8');
+    noticesAreOurs = said === noticesText(root, namesIn(said));
+  } catch {
+    // Missing, or it lists something that has no licence here: reported below.
+  }
 
   for (const file of files) {
     const rel = path.relative(dist, file).split(path.sep).join('/');
@@ -252,6 +263,7 @@ function check(dist, { rules, pictures, published, withheld, text, behind }) {
 
     // Text, in every file: a model or an image can carry a name too.
     const body = data.toString('latin1');
+    if (rel === NOTICES && noticesAreOurs) continue;
     for (const found of findText(data, rules)) problems.push(`${rel}: ${found}`);
     // A picture inlined as a data URL.
     for (const p of pictures) if (p.inline.some((b) => body.includes(b))) problems.push(`${rel}: content/${p.rel} inlined (unpublished ${p.id})`);
@@ -297,20 +309,16 @@ function check(dist, { rules, pictures, published, withheld, text, behind }) {
     const start = 20 + glb.readUInt32LE(12) + 8 + (view?.byteOffset ?? 0);
     if (!view || sha(glb.subarray(start, start + view.byteLength)) !== drawn.plate.sha256) problems.push(`models/machine.glb: the plate is not the one drawn for ${published.length} works. Run: npm run cans`);
   }
-  // What is someone else's ships with its licence (config/notices-plugin.ts writes the file).
-  const notices = path.join(dist, 'THIRD-PARTY-NOTICES.txt');
-  if (!fs.existsSync(notices)) problems.push('THIRD-PARTY-NOTICES.txt is missing: the licences of three.js and of the fonts must ship with the site');
+  // What is someone else's ships with its licence. The file must be, to the letter, what
+  // scripts/lib/notices.mjs writes for the names it lists, and list every runtime package and
+  // every font in the build. (That is why its words were not searched above: a licence says
+  // "Copyright" and "Software", and a draft or a group may be called that.)
+  if (!fs.existsSync(path.join(dist, NOTICES))) problems.push(`${NOTICES} is missing: the licences of three.js and of the fonts must ship with the site`);
+  else if (!noticesAreOurs) problems.push(`${NOTICES}: not the file the build writes. It must hold the licences of what ships, whole and unchanged, and nothing else`);
   else {
-    const said = fs.readFileSync(notices, 'utf8');
-    const flat = (s) => s.replace(/\s+/g, ' ');
-    if (!/three\.js authors/.test(said) || !flat(said).includes('Permission is hereby granted, free of charge')) problems.push('THIRD-PARTY-NOTICES.txt: the MIT licence of three.js is not in it');
-    for (const file of files.filter((f) => /\.(woff2?|ttf|otf)$/i.test(f))) {
-      const family = path.basename(file).split(/[-.]/)[0].toLowerCase();
-      const licence = path.join(root, 'fonts', 'licenses', `${family}-OFL.txt`);
-      const rel = path.relative(dist, file).split(path.sep).join('/');
-      if (!fs.existsSync(licence)) problems.push(`${rel}: a font with no licence text in fonts/licenses/${family}-OFL.txt`);
-      else if (!flat(said).includes(flat(fs.readFileSync(licence, 'utf8')).trim())) problems.push(`THIRD-PARTY-NOTICES.txt: the licence of the font ${rel} (fonts/licenses/${family}-OFL.txt) is not in it`);
-    }
+    const listed = namesIn(fs.readFileSync(path.join(dist, NOTICES), 'utf8'));
+    const needed = [...Object.keys(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).dependencies ?? {}), ...files.map((f) => nameOfFont(f)).filter(Boolean)];
+    for (const name of new Set(needed)) if (!listed.includes(name)) problems.push(`${NOTICES}: the licence of ${name} is not in it`);
   }
   // The count the page states is the number of published projects.
   if (/\{count\}/i.test(html)) problems.push('index.html: the project count was not filled in');
@@ -409,6 +417,7 @@ function selfTest(dist, rulesSet) {
     if (fs.existsSync(content('wraps', `${held.slug}.svg`))) cases.push(['the artwork (SVG) of an announced project', (d) => fs.copyFileSync(content('wraps', `${held.slug}.svg`), path.join(d, 'soon.svg'))]);
   }
   cases.push(['the third-party notices removed', (d) => fs.rmSync(path.join(d, 'THIRD-PARTY-NOTICES.txt'))]);
+  cases.push(['a line added to the notices', (d) => fs.appendFileSync(path.join(d, 'THIRD-PARTY-NOTICES.txt'), '\nand one more thing\n')]);
   cases.push(["a font's licence cut out of the notices", (d) => fs.writeFileSync(path.join(d, 'THIRD-PARTY-NOTICES.txt'), fs.readFileSync(path.join(d, 'THIRD-PARTY-NOTICES.txt'), 'utf8').replace(/SIL OPEN FONT LICENSE/g, 'A LICENCE'))]);
   cases.push(...dodges);
   cases.push(['a published project removed', (d) => fs.writeFileSync(path.join(d, 'index.html'), fs.readFileSync(path.join(d, 'index.html'), 'utf8').replace(/<li class="card[^"]*" id="can-/, '<li class="gone" id="x-'))]);

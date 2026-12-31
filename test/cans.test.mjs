@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { markPictured, outOfDate, pictureIsCurrent } from '../scripts/lib/printed.mjs';
+import { outOfDate, pictureIsCurrent } from '../scripts/lib/printed.mjs';
 import { readArt } from '../scripts/lib/svg.mjs';
 import { drawAll } from '../scripts/make-cans.mjs';
-import { edit, makeSite, quiet, read, remove, snapshot } from './helpers.mjs';
+import { edit, makeSite, picture, quiet, read, remove, snapshot } from './helpers.mjs';
 
 const print = (root, options = {}) => drawAll({ root, log: quiet, ...options });
 const art = (root, slug) => path.join(root, 'content', 'wraps', `${slug}.svg`);
@@ -233,19 +233,13 @@ test('the QR code is found by its mark, not by being the first white thing in th
   assert.throws(() => readArt(saved.replace('<rect id="qr-tile"', '<path id="qr-tile"'), 'x'), /must be on the <rect>/);
 });
 
-/** Stands in for scripts/prerender-cans.mjs: two pictures of a can, noted in the record as drawn from its print. */
-function picture(root, slug) {
-  fs.mkdirSync(path.join(root, 'content', 'cans'), { recursive: true });
-  for (const name of [`${slug}.webp`, `${slug}.turn.webp`]) fs.writeFileSync(path.join(root, 'content', 'cans', name), `a picture of ${name} with its back panel`);
-  markPictured(root, [slug]);
-}
 const pictures = (root, slug) => [`${slug}.webp`, `${slug}.turn.webp`].filter((name) => fs.existsSync(path.join(root, 'content', 'cans', name)));
 
 test("a can's old pictures never outlive its print, wherever a run is cut short", async (t) => {
   const root = makeSite();
   t.after(() => remove(root));
   await print(root);
-  picture(root, 'night-bus');
+  assert.equal(await picture(root, 'night-bus'), true);
   assert.ok(pictureIsCurrent(read(root, 'labels/codes.json').labels['night-bus']));
   const settled = await print(root);
   assert.deepEqual(settled.stale, []);
@@ -313,4 +307,35 @@ test('taking "frontOnly" back is seen by the build, not only by the printer', as
   edit(root, 'projects.json', (p) => delete p[0].can.frontOnly);
   assert.deepEqual(outOfDate(root), ['the can of "night-bus"']);
   await assert.rejects(print(root), /"frontOnly": true/);
+});
+
+test('pictures that come back after their print was replaced are thrown away', async (t) => {
+  const root = makeSite();
+  t.after(() => remove(root));
+  await print(root);
+  assert.equal(await picture(root, 'night-bus', 'the first picture'), true);
+  const first = fs.readFileSync(path.join(root, 'content', 'cans', 'night-bus.turn.webp'), 'utf8');
+
+  // The browser is asked for the can's pictures. While it draws, content/ is saved again:
+  // the can is now only announced, and printed so. Then the browser answers, with the back panel.
+  const { drawPicture } = await import('../scripts/lib/printed.mjs');
+  const kept = await drawPicture(root, 'night-bus', async () => {
+    edit(root, 'projects.json', (p) => (p[0].comingSoon = true));
+    await print(root);
+    return { still: Buffer.from('late, with the back panel'), turn: Buffer.from('late, turning to the back panel') };
+  });
+  assert.equal(kept, false);
+  assert.deepEqual(pictures(root, 'night-bus'), [], 'neither the old pictures nor the late ones are there');
+  assert.equal(read(root, 'labels/codes.json').labels['night-bus'].pictured, undefined);
+  assert.deepEqual(outOfDate(root), []);
+  assert.ok((await print(root)).unpictured.includes('night-bus'), 'and the can is drawn again next time');
+  assert.deepEqual(fs.readdirSync(path.join(root, 'content', 'cans')).filter((f) => f.endsWith('.writing')), []);
+
+  // Drawn from the print it has now, they are kept; an untouched can keeps its own all along.
+  assert.equal(await picture(root, 'night-bus', 'the second picture'), true);
+  assert.ok(pictureIsCurrent(read(root, 'labels/codes.json').labels['night-bus']));
+  assert.notEqual(fs.readFileSync(path.join(root, 'content', 'cans', 'night-bus.turn.webp'), 'utf8'), first);
+  // A can that is not in the record, or has no print, has nothing to be a picture of.
+  assert.equal(await picture(root, 'nobody'), false);
+  assert.ok(!fs.existsSync(path.join(root, 'content', 'cans', 'nobody.webp')));
 });

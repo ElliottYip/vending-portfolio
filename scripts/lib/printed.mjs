@@ -56,16 +56,36 @@ export function canIsCurrent(root, slug, kept, code, mark, soon) {
  */
 export const pictureIsCurrent = (entry) => !!entry?.pictured && entry.pictured === entry.files?.png;
 
-/** Notes in the record that these cans' pictures were drawn from the prints as they are now. */
-export function markPictured(root, slugs) {
+/**
+ * Draws one can's pictures for the collection and keeps them, if they still show the can's print.
+ *
+ * Drawing takes a while, and the print may be replaced meanwhile (content/ saved again while
+ * `npm run dev` is on). So the print's digest is taken before `render` is called and compared
+ * with the record once it has answered: pictures of a print the can no longer has are thrown
+ * away, and the can is left without, to be drawn again. Those that are kept are written beside
+ * their place and moved in, and the record then names the print they show.
+ *
+ *   render   () => Promise<{ still: Buffer, turn?: Buffer }>
+ * Returns true if the pictures were kept.
+ */
+export async function drawPicture(root, slug, render) {
+  const print = path.join(root, 'content', 'labels', `${slug}.png`);
+  const from = digestOf(print);
+  const made = await render();
   const file = path.join(root, 'content', 'labels', 'codes.json');
   const record = readRecord(root);
-  for (const slug of slugs) {
-    const print = digestOf(path.join(root, 'content', 'labels', `${slug}.png`));
-    if (record.labels?.[slug] && print) record.labels[slug].pictured = print;
-  }
-  fs.writeFileSync(`${file}.writing`, JSON.stringify(record, null, 2) + '\n');
-  fs.renameSync(`${file}.writing`, file);
+  const entry = record.labels?.[slug];
+  if (!from || !entry || entry.files?.png !== from || digestOf(print) !== from) return false;
+  const put = (to, data) => {
+    fs.writeFileSync(`${to}.writing`, data);
+    fs.renameSync(`${to}.writing`, to);
+  };
+  fs.mkdirSync(path.join(root, 'content', 'cans'), { recursive: true });
+  put(path.join(root, 'content', 'cans', `${slug}.webp`), made.still);
+  if (made.turn) put(path.join(root, 'content', 'cans', `${slug}.turn.webp`), made.turn);
+  entry.pictured = from;
+  put(file, JSON.stringify(record, null, 2) + '\n');
+  return true;
 }
 
 /**

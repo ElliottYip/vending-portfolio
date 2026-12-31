@@ -1,9 +1,12 @@
 // A small made-up site in a temporary folder, for the tests to print and break.
+// The tests bring their own content and make their own pictures: nothing here reads content/,
+// which is the owner's and may hold one project or sixteen.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { drawPicture } from '../scripts/lib/printed.mjs';
 
 export const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -88,3 +91,24 @@ export function snapshot(root) {
 
 export const remove = (root) => fs.rmSync(root, { recursive: true, force: true });
 export const quiet = () => {};
+
+/** Stands in for scripts/prerender-cans.mjs: two made-up pictures of a can, kept as that script keeps them. */
+export async function picture(root, slug, words = 'a picture') {
+  return drawPicture(root, slug, async () => ({ still: Buffer.from(`${words} of ${slug}`), turn: Buffer.from(`${words} of ${slug}, turning`) }));
+}
+
+/**
+ * A copy of this repository's code with the made-up site as its content, inside the repository
+ * so that it finds node_modules. For the tests that build for real.
+ */
+export function makeRepo(change = () => {}) {
+  fs.mkdirSync(path.join(repo, 'test', '.tmp'), { recursive: true });
+  const root = fs.mkdtempSync(path.join(repo, 'test', '.tmp', 'site-'));
+  for (const name of ['index.html', 'vite.config.ts', 'tsconfig.json', 'package.json', 'config', 'src', 'public', 'scripts', 'fonts']) fs.cpSync(path.join(repo, name), path.join(root, name), { recursive: true });
+  fs.mkdirSync(path.join(root, 'content'));
+  const site = structuredClone(SITE);
+  const projects = structuredClone(PROJECTS);
+  change(site, projects);
+  write(root, site, projects);
+  return root;
+}

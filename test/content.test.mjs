@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { loadContent } from '../scripts/lib/content.mjs';
+import { outOfDate } from '../scripts/lib/printed.mjs';
 import { makeSite, remove, repo, write } from './helpers.mjs';
 
 /** The problems loadContent lists, or [] if it passes. Anything but a ContentError is a failure of the checker itself. */
@@ -130,23 +131,26 @@ test('an address with letters outside ASCII is stored as browsers send it', (t) 
   assert.equal(loadContent(plain).site.qr.url, 'https://example.com');
 });
 
-test('the sample site, with only the name changed, says the new name everywhere', (t) => {
-  // From the files a new owner starts with, as the README's first step has it.
-  const sample = JSON.parse(fs.readFileSync(path.join(repo, 'content', 'site.json'), 'utf8'));
-  for (const key of ['neon', 'title', 'description', 'marquee', 'plate']) assert.equal(sample[key], undefined, `content/site.json sets "${key}", which would keep the sample name`);
-  const root = makeSite();
+test('with only the name changed, the new name is said everywhere', (t) => {
+  const root = makeSite((s) => (s.name = 'Lina Chen'));
   t.after(() => remove(root));
-  write(root, { ...sample, name: 'Lina Chen' }, fs.readFileSync(path.join(repo, 'content', 'projects.json'), 'utf8'));
   const { site, copy } = loadContent(root);
   assert.deepEqual(site.neon, ['Lina Chen', 'Portfolio']);
   assert.equal(copy.site.sign, 'Lina Chen. Portfolio');
   assert.equal(site.marquee.name, 'Lina Chen');
   assert.match(site.plate.title, /^LINA CHEN/);
   assert.equal(copy.site.title, 'Lina Chen — portfolio');
-  // And the neon can still be set on its own.
-  write(root, { ...sample, name: 'Lina Chen', neon: ['Open late', 'Come in'] });
-  assert.deepEqual(loadContent(root).site.neon, ['Open late', 'Come in']);
-  assert.equal(loadContent(root).site.marquee.name, 'Lina Chen');
+  // And the neon can be set on its own.
+  const own = makeSite((s) => ((s.name = 'Lina Chen'), (s.neon = ['Open late', 'Come in'])));
+  t.after(() => remove(own));
+  assert.deepEqual(loadContent(own).site.neon, ['Open late', 'Come in']);
+  assert.equal(loadContent(own).site.marquee.name, 'Lina Chen');
+});
+
+test("this repository's own content/ is valid and printed, whatever it holds", () => {
+  // The owner's files: one project or sixteen, any names. Only what must hold for any site is asked.
+  assert.deepEqual(problems(repo), []);
+  assert.deepEqual(outOfDate(repo), [], 'content/ has changed since the cans were printed. Run: npm run cans');
 });
 
 test('the neon sign has room for so much and no more', (t) => {

@@ -435,9 +435,9 @@ export class DetailView {
     this.focusSheet();
     if (!this.label.complete) await this.label.decode().catch(() => {});
     covering?.();
-    if (reducedMotion()) return this.focusSheet();
-    await this.animateSheet(from, false);
-    this.focusSheet();
+    if (!reducedMotion()) await this.animateSheet(from, false);
+    // Again only if focus has left the page meanwhile: a reader who has moved on to a link stays there.
+    if (!this.dialog.contains(document.activeElement)) this.focusSheet();
   }
 
   async hideSheet(to: Rect | null) {

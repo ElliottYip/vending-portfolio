@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { findBrowser, launch } from './lib/cdp.mjs';
 import { loadContent } from './lib/content.mjs';
-import { markPictured } from './lib/printed.mjs';
+import { drawPicture } from './lib/printed.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'content', 'cans');
@@ -77,8 +77,6 @@ export async function drawPictures({ only = [], missingBrowserIsFine = false } =
 
   let browser;
   let failed = false;
-  /** The cans whose pictures were written whole. */
-  const done = [];
   try {
     browser = await launch({ width: 800, height: 600, port: Number(process.env.PRERENDER_CDP_PORT || 9343) });
     await browser.goto(`http://127.0.0.1:${port}/__prerender`, 500);
@@ -97,22 +95,27 @@ export async function drawPictures({ only = [], missingBrowserIsFine = false } =
     let stillBytes = 0;
     let turnBytes = 0;
     const shares = new Set();
+    let kept = 0;
     for (const id of ids) {
-      const r = await browser.eval(`window.prerender.render(${JSON.stringify(id)}, ${JSON.stringify(RENDER)})`);
-      const still = Buffer.from(r.still, 'base64');
-      fs.writeFileSync(path.join(out, `${id}.webp`), still);
-      stillBytes += still.length;
-      let turnSize = 0;
-      if (r.turn) {
-        const turn = Buffer.from(r.turn, 'base64');
-        fs.writeFileSync(path.join(out, `${id}.turn.webp`), turn);
-        turnBytes += turnSize = turn.length;
+      let r;
+      // Kept only if the can still has the print they were drawn from (scripts/lib/printed.mjs).
+      const ok = await drawPicture(root, id, async () => {
+        r = await browser.eval(`window.prerender.render(${JSON.stringify(id)}, ${JSON.stringify(RENDER)})`);
+        return { still: Buffer.from(r.still, 'base64'), turn: r.turn ? Buffer.from(r.turn, 'base64') : undefined };
+      });
+      if (!ok) {
+        console.log(`${id}  its print changed while it was being drawn: not kept. Run "npm run cans" again.`);
+        continue;
       }
-      done.push(id);
+      kept++;
+      const still = Buffer.from(r.still, 'base64').length;
+      const turnSize = r.turn ? Buffer.from(r.turn, 'base64').length : 0;
+      stillBytes += still;
+      turnBytes += turnSize;
       shares.add(`${(r.box.heightShare * 100).toFixed(1)}% x ${(r.box.widthShare * 100).toFixed(1)}%`);
-      console.log(`${id}  still ${(still.length / 1024).toFixed(1)} kB  turn ${(turnSize / 1024).toFixed(1)} kB  ink rows ${r.box.top}-${r.box.bottom}`);
+      console.log(`${id}  still ${(still / 1024).toFixed(1)} kB  turn ${(turnSize / 1024).toFixed(1)} kB  ink rows ${r.box.top}-${r.box.bottom}`);
     }
-    console.log(`\n${ids.length} cans. Stills ${(stillBytes / 1024).toFixed(0)} kB, turn strips ${(turnBytes / 1024).toFixed(0)} kB.`);
+    console.log(`\n${kept} cans. Stills ${(stillBytes / 1024).toFixed(0)} kB, turn strips ${(turnBytes / 1024).toFixed(0)} kB.`);
     console.log(`Picture ${RENDER.width}x${RENDER.height}. Model height 0.143 is ${RENDER.share * 100}% of the picture height.`);
     console.log(`Visible can (alpha > 50%), height x width of the picture: ${[...shares].join(', ')}`);
     const problems = browser.logs.filter((l) => /^\[(exception|error)|^\[log:error/.test(l) && !l.includes('favicon.ico'));
@@ -126,8 +129,6 @@ export async function drawPictures({ only = [], missingBrowserIsFine = false } =
   } finally {
     await browser?.close();
     await server.close();
-    // The record names the print each picture shows; the build shows a picture only while that holds.
-    if (done.length) markPictured(root, done);
   }
   return failed ? 1 : 0;
 }
