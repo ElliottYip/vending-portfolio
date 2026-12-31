@@ -1,4 +1,5 @@
 import './tube-text.css';
+import chars from './assets/chars.json';
 
 /**
  * Neon tube lettering.
@@ -31,10 +32,11 @@ const circuits = [
 // Offsets from the default advance for pairs that would otherwise gape.
 const pairSpacing: Record<string, string> = {};
 
-const SUPPORTED = /^[A-Z0-9 ?!&.,'\-+/:À-ÖØ-Ý]*$/;
+/** The characters there are tubes for: the list scripts/make-outlines.mjs writes. */
+const SUPPORTED = new Set<string>(chars);
 
 /** True when every character of `text` exists in the tube font. */
-export const tubeCanSet = (text: string) => SUPPORTED.test(text.toUpperCase());
+export const tubeCanSet = (text: string) => [...text.toUpperCase()].every((c) => SUPPORTED.has(c));
 
 export interface TubeTextOptions {
   tone?: Tone;

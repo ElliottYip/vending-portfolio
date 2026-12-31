@@ -4,7 +4,7 @@ A portfolio that is a vending machine. It stands in a desert at night; you walk 
 
 ![The machine at night, stocked with twelve sample cans](docs/cover.jpg)
 
-Everything personal lives in two JSON files. Change the name and the sign on the machine, the neon beside the walk and the plate under the keys change with it. Describe a project and one command prints its can.
+Everything personal lives in two JSON files. Change the name and the sign on the machine, the neon sign along the path and the plate under the keys change with it. Describe a project and one command prints its can.
 
 First used at [yilunye.com](https://yilunye.com).
 
@@ -21,7 +21,7 @@ First used at [yilunye.com](https://yilunye.com).
 
 ## Run it in five minutes
 
-You need [Node.js](https://nodejs.org) 22 or newer.
+You need [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```sh
 git clone https://github.com/<you>/vending-portfolio.git
@@ -34,7 +34,7 @@ Open the address it prints (usually `http://127.0.0.1:5173`). You should see the
 
 ## Make it yours
 
-1. Open `content/site.json`. Change `name`, the two `neon` lines, `tagline`, `about`, `contact` and `qr.url`.
+1. Open `content/site.json`. Change `name`, `tagline`, `about`, `contact` and `qr.url`. The sign on the machine, the neon sign, the plate, the browser tab's title and the line under the QR code all follow from those; set `neon`, `title`, `description` or `qr.caption` only if you want them to say something else.
 2. Open `content/projects.json`. Replace the sample projects with yours: 1 to 16 of them. Shelf places without a project get a plain aluminium can.
 3. Save. While `npm run dev` is running, the cans, the sign and the plate are redrawn on their own and the page reloads. Without the dev server, run `npm run cans`.
 4. `npm run build` puts the finished site in `dist/`.
@@ -78,14 +78,16 @@ That prints the full wrap (front, back panel with a QR code, small print), the s
 | `npm run build` | Type-checks, builds to `dist/`, and checks the result. |
 | `npm run preview` | Serves `dist/` the way a host would. |
 | `npm run check` | Types only. |
+| `npm test` | Tests of the content checker, the can printer and the page template. |
 | `npm run check:content` | Fails if the printed cans are behind `content/`. |
 
 ## Browsers and limits
 
-- Current Chrome, Edge, Firefox and Safari, desktop and phone. The 3D scene needs WebGL 2; without it visitors get the Collection page, which has everything.
-- The lettering on cans and on the machine covers Latin, with accents; the small print also covers Greek and Cyrillic. The neon sign has capitals, digits and a little punctuation. Names in other scripts (Chinese, Japanese, Arabic …) work in the page text, and on a can if you draw that can yourself as an SVG; on the machine's sign use a Latin spelling (`marquee.name`).
+- Tested in Chrome only, at desktop and phone sizes. Safari and Firefox should work (nothing here is specific to Chrome) but have not been tested yet; if you find something, please open an issue. The 3D scene needs WebGL 2; without it visitors get the Collection page, which has everything.
+- The lettering on cans and on the machine covers Latin, with accents; the small print also covers Greek and Cyrillic. The neon sign has capitals, digits and a little punctuation. Other scripts (Chinese, Japanese, Arabic …) work in all the page text. For your own name, add a Latin spelling once, `"marquee": { "name": "Ye Lin" }`, and the sign, the neon and the plate use it. For a project's name, draw that can yourself as an SVG ([docs/CANS.md](docs/CANS.md)): a hand-drawn can is not held to what the printer's fonts can spell.
 - The machine holds 16 cans. That is the model, not a setting.
-- The two still pictures of each can on the Collection page are rendered with a Chromium-based browser on your machine (Chrome, Edge, Chromium or Brave). Without one, `npm run cans` still prints everything else and says so; the Collection then shows the flat label.
+- The pictures of each can on the Collection page (a still, and a strip of the can turning) are rendered with a Chromium-based browser on your machine (Chrome, Edge, Chromium or Brave). Without one, `npm run cans` still prints everything else and says so; the Collection then shows the flat label. The dev server reprints cans as you edit but leaves these pictures to `npm run cans`.
+- `"draft": true` keeps a project out of the built site, not out of your repository. If the repository is public, so are the draft's text and its can.
 - The scene is about 1 MB of JavaScript (three.js) and 0.9 MB of models, loaded after the first paint.
 
 ## Licence

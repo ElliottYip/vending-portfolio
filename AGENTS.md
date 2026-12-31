@@ -5,11 +5,11 @@ This is a portfolio site template: a 3D vending machine whose cans are the owner
 ## Where things are
 
 - `content/site.json`: the owner's name, the neon sign's two lines, about, contact, QR link, groups.
-- `content/projects.json`: the projects, 1 to 16, in shelf order. Each has a `can` (layout, colours).
+- `content/projects.json`: the projects, 1 to 16 (20 entries with drafts), in the order they are shown. Shelf codes (A1 …) follow from the order; they are not written anywhere. Each may have a `can` (layout, colours).
 - `content/wraps/<slug>.svg` (optional): a can drawn by hand. It replaces the generated one.
 - `content/labels/`, `content/cans/`, `public/models/machine.glb`: **generated** by `npm run cans`. Do not edit by hand; do commit them.
 - `src/strings.json`: the interface's own words (buttons, headings). Not personal.
-- `scripts/lib/content.mjs`: reads and validates `content/`. `scripts/lib/can-art.mjs`: draws cans. `scripts/lib/machine-art.mjs`: draws the machine's sign, plate and key lettering.
+- `scripts/lib/content.mjs`: reads and validates `content/`. `scripts/lib/can-art.mjs`: draws cans. `scripts/lib/svg.mjs`: reads a hand-drawn can. `scripts/lib/printed.mjs`: tells whether the prints are current. `scripts/lib/machine-art.mjs`: draws the machine's sign, plate and key lettering.
 - `src/three/`: the scene. `src/neon/`: the neon lettering. `config/`: the Vite plugins that feed `content/` to the site.
 - `docs/CONTENT.md` and `docs/CANS.md` describe every field.
 
@@ -17,7 +17,9 @@ This is a portfolio site template: a 3D vending machine whose cans are the owner
 
 - To change what the site says, edit `content/`. Do not hard-code names, links or copy in `src/` or `index.html`.
 - After any change in `content/`, run `npm run cans` and commit what it writes. The build stops when the cans are behind.
-- Before finishing: `npm run check`, `npm run check:content` and `npm run build` must pass. CI runs the same three.
+- Before finishing: `npm run check`, `npm test`, `npm run check:content` and `npm run build` must pass. CI runs the same four.
+- A change to `scripts/lib/content.mjs`, `scripts/make-cans.mjs`, `scripts/lib/svg.mjs` or `config/content-plugin.ts` comes with a test in `test/` (Node's own test runner, no dependencies).
+- `"draft": true` keeps a project out of `dist/`, not out of the repository. Do not put anything private in `content/`.
 - If you changed how the label peels or how a can's page opens and closes, also run `npm run build && npm run preview` and then `npm run check:select` and `npm run check:close` (they need a Chromium-based browser).
 - Fonts: only files whose licence allows redistribution, with the licence text in `fonts/licenses/` and a line in `fonts/README.md`. Never rely on a font installed on the machine: all lettering in pictures is turned into outlines from `fonts/`.
 - Do not add secrets, personal data, analytics, or files you cannot redistribute.

@@ -33,24 +33,25 @@ When something is wrong, `npm run cans`, `npm run dev` and `npm run build` all s
 
 | Field | Needed | What it is |
 | --- | --- | --- |
-| `name` | yes | Your name. Printed on the machine's sign and its plate, and used in the page title. |
-| `neon` | no | The two lines of the neon sign beside the walk. Default: your name and `Portfolio`. Capitals A–Z (accents included), digits and `. , ' & ! ? - + / :`. It is shown in capitals whatever you type. |
+| `name` | yes | Your name. Printed on the machine's sign, the neon sign and the plate, and used in the page title. If it is not in Latin letters, see `marquee.name`. |
+| `neon` | no | The two lines of the neon sign along the path. Default: your name and `Portfolio`. Capitals A–Z (most accents included), digits and `. , ' & ! ? - + / :`. It is shown in capitals whatever you type. |
 | `tagline` | yes | The large line beside the machine. |
-| `title` | no | The browser tab's title. Default: `<name> — portfolio`. |
-| `description` | no | What search results and link previews show. `{Count}` becomes the number of projects, in words. |
+| `title` | no | The browser tab's title. Default: `<name> — portfolio`. If you set it, remember it when your name changes. |
+| `description` | no | What search results and link previews show. Default: `<name>'s portfolio. {Count} projects, kept in a vending machine.` `{Count}` becomes the number of projects in words (`{count}` for lower case), and "One projects" is written "One project". |
 | `about` | yes | A list of paragraphs for the About panel. |
-| `contact` | yes | At least one way to reach you. `href` must start with `https://`, `mailto:` or `tel:`. |
-| `qr.url` | yes | Where the QR code on the back of every can leads. Up to 120 characters. |
-| `qr.caption` | no | The small text under the QR code. Default: the address without `https://`. |
+| `contact` | yes | At least one way to reach you, each with a `label`, a `value` (what is shown) and an `href`: a full web address (`https://…`; `http://` is accepted too), `mailto:` and an address, or `tel:` and a number. |
+| `qr.url` | yes | Where the QR code on the back of every can leads: a full web address. Up to 120 characters. Letters outside ASCII are stored the way browsers send them (`%E4%B8%AD`, `xn--…`), which takes more characters. |
+| `qr.caption` | no | The small line under the QR code. Default: the address's host and path, `example.com/me`, without `https://`, any `?query` or `#part`. Latin letters only, like all the can's small print. |
+| `qr.name` | no | What a screen reader says for the QR code. Default: `<name> at <caption>. Opens in a new tab.` |
 | `groups` | no | The aisles of the Collection page. Each has a `label` and a `neon` colour: `cyan`, `blue`, `red` or `amber`. A project joins one with `"group": "apps"`. |
-| `marquee.name` | no | The name on the machine's sign, if it should differ from `name` (22 characters at most, Latin letters). |
+| `marquee.name` | no | A Latin spelling of your name for the machine: 22 characters at most. The sign uses it, and so do the neon sign and the plate unless you set those yourself. With `"name": "叶林"` and `"marquee": { "name": "Ye Lin" }` the page says 叶林 and the machine says Ye Lin. |
 | `marquee.link` | no | The small words on the right of the sign. Default: `About me`. |
 | `plate.title`, `plate.works`, `plate.spec` | no | The three lines of the small plate under the keys. `{COUNT}` in `works` becomes the number of projects. |
-| `lang` | no | The page's language code. Default: `en`. |
+| `lang` | no | The language of the page's text, as a code such as `en`, `fr` or `zh-CN`. It is written into the page (`<html lang>`), which screen readers and translators go by. Default: `en`. |
 
 ## `content/projects.json`
 
-A list. The order is the order on the shelves: the first project is A1, the next A2, and so on along each shelf.
+A list. Its order is the order on the shelves. The projects are shared between the four shelves as evenly as they go, top shelf first, and a can's code is its shelf (A to D) and its place on it: two projects are A1 and B1; five are A1, A2, B1, C1, D1; twelve are A1–A3, B1–B3, C1–C3, D1–D3. You do not write the codes; they follow the list.
 
 ```json
 [
@@ -77,24 +78,24 @@ A list. The order is the order on the shelves: the first project is A1, the next
 
 | Field | Needed | What it is |
 | --- | --- | --- |
-| `slug` | yes | Lower-case letters, digits and hyphens. It is the project's address (`#/project/night-bus`) and the name of its files. |
-| `title` | yes | The name on the can. |
+| `slug` | yes | Lower-case letters, digits and hyphens, 48 characters at most. It is the project's address (`#/project/night-bus`) and the name of its files, so not a name Windows keeps for itself (`con`, `aux`, `nul`, `com1` …). |
+| `title` | yes | The name on the can. Latin letters, unless the can is drawn by hand (see [CANS.md](CANS.md)). |
 | `category` | yes | Two or three words under the name. |
 | `question` | yes* | The line on the back of the can and at the top of its page. |
 | `problem` | yes* | A sentence or two on the card that appears when the label is peeled. |
 | `description` | yes* | The paragraph on the project's page. |
-| `facts` | no | The "ingredients" on the back of the can and on the page: `goesIn`, `comesOut` (up to four short lines), `madeWith`, `status`. |
-| `site` | no | The project's own website. Shown as a button on its page. |
-| `link` | no | Its source code. Shown as a second button. |
+| `facts` | no | The "ingredients" on the back of the can and on the page: `goesIn`, `comesOut` (a list of up to four short lines), `madeWith`, `status`. The can's small print has Latin, Greek and Cyrillic letters. |
+| `site` | no | The project's own website, a full address (`https://…`; `http://` is accepted). Shown as a link on its page. |
+| `link` | no | Its source code, a full address. Shown as a second link. |
 | `group` | no | One of the keys of `groups` in `site.json`. |
-| `can` | no | How its can looks. See [CANS.md](CANS.md). Without it the can gets the `bigtype` layout in its own colours. |
+| `can` | no | How its can looks: `layout`, `colors`, `font` and the rest, all optional. See [CANS.md](CANS.md). Without it the can gets the `bigtype` layout in that layout's own colours. |
 | `comingSoon` | no | `true` shows the can on the shelf, marked SOON on the screen, with no page behind it. The fields marked * are then not needed. |
-| `draft` | no | `true` keeps the project out of the built site altogether. It still shows in `npm run dev`, so you can work on it. |
+| `draft` | no | `true` keeps the project out of the built site (`dist/`) altogether. It still shows in `npm run dev`, so you can work on it. It does **not** hide anything in your repository: the entry in this file and the can printed for it are committed like the rest, and in a public repository anyone can read them. Keep what must stay private out of the repository. |
 | `showStatus` | no | `true` prints `facts.status` as a small tag on the Collection card. |
 
 ### How many
 
-1 to 16 projects, drafts not counted. The machine has sixteen places, four on each of four shelves. Places without a project hold a plain aluminium can, so a machine with five projects still looks stocked.
+1 to 16 projects, drafts not counted, and 20 entries at most with the drafts. The machine has sixteen places, four on each of four shelves. Places without a project hold a plain aluminium can, so a machine with five projects still looks stocked.
 
 ### Taking a project out
 
@@ -106,6 +107,6 @@ Button labels, headings and screen-reader text are in `src/strings.json`. Change
 
 ## If something does not happen
 
-- **I saved a file and the page did not change.** Some folders do not announce changes (network drives, some containers, WSL 1). Start the dev server with `WATCH_POLL=1 npm run dev`, or run `npm run cans` yourself and reload.
+- **I saved a file and the page did not change.** Some folders do not announce changes (network drives, some containers, WSL 1). Set the environment variable `WATCH_POLL` to `1` before starting the dev server (`WATCH_POLL=1 npm run dev` on macOS and Linux), or run `npm run cans` yourself and reload.
 - **The build says the cans are out of date.** Run `npm run cans` and commit what it writes.
 - **The Collection page shows flat labels, not cans.** The can pictures need a Chromium-based browser on the machine that runs `npm run cans`. Install Chrome, Edge, Chromium or Brave (or set `CHROME` to one) and run `npm run pictures`.

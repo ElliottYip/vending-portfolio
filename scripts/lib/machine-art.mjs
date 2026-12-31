@@ -48,6 +48,11 @@ export function marqueeSvg({ name, link }) {
   );
 }
 
+/** The plate's middle line as it is printed: the count in words, and ONE WORK for a single project. */
+export function plateWorks(lines, count) {
+  return lines.works.replace('{COUNT}', countWord(count).toUpperCase()).replace(/^(ONE\s+)WORKS\b/, count === 1 ? '$1WORK' : '$&');
+}
+
 /** The plate: three lines beside the star. `{COUNT}` in a line becomes the number of works, in words. */
 export function plateSvg(lines, count) {
   const ice = '#e6fbff';
@@ -58,7 +63,7 @@ export function plateSvg(lines, count) {
     '<rect x="0" y="0" width="1266" height="312" fill="#101823"/>' +
     `<g transform="translate(33 44) scale(1.15)"><path d="${STAR}" fill="#efe2c5"/></g>` +
     row(323, 93, 57, 'bold', 1, lines.title.replace('{COUNT}', word)) +
-    row(326, 180, 37, 'medium', 2, lines.works.replace('{COUNT}', word).replace(/^(ONE\s+)WORKS\b/, count === 1 ? '$1WORK' : '$&')) +
+    row(326, 180, 37, 'medium', 2, plateWorks(lines, count)) +
     row(326, 247, 33, 'medium', 2, lines.spec.replace('{COUNT}', word)) +
     '</svg>'
   );

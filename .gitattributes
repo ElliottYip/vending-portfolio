@@ -1,0 +1,14 @@
+# The same bytes on every computer: the printer's record and the fingerprints
+# of hand-drawn cans are compared with what is in these files.
+* text=auto eol=lf
+*.json text eol=lf
+*.svg text eol=lf
+*.mjs text eol=lf
+*.ts text eol=lf
+
+*.png binary
+*.webp binary
+*.jpg binary
+*.glb binary
+*.ttf binary
+*.woff2 binary

@@ -27,7 +27,12 @@
         0.011,
         0.0467
       ],
-      "art": null
+      "art": null,
+      "files": {
+        "png": "6db83b9796ddf350",
+        "thumb.png": "ccc2af4d5cf58b3d",
+        "flat.webp": "c57259c5fdbf9614"
+      }
     },
     "ghost-pepper": {
       "code": "A2",
@@ -48,7 +53,12 @@
         0.007,
         0.007
       ],
-      "art": null
+      "art": null,
+      "files": {
+        "png": "1c568e4e5896cfb3",
+        "thumb.png": "5ce0eb4a4a128c67",
+        "flat.webp": "2dc5f1168f700fc0"
+      }
     },
     "second-breakfast": {
       "code": "A3",
@@ -69,7 +79,12 @@
         0.8228,
         0.6795
       ],
-      "art": null
+      "art": null,
+      "files": {
+        "png": "4a032698bec7414a",
+        "thumb.png": "9fc5e2ffb407c72a",
+        "flat.webp": "b53e3224df8f6a39"
+      }
     },
     "dead-reckoning": {
       "code": "B1",
@@ -90,7 +105,12 @@
         0.0152,
         0.0467
       ],
-      "art": null
+      "art": null,
+      "files": {
+        "png": "b0efdd371e93daae",
+        "thumb.png": "89132e535341a7ea",
+        "flat.webp": "7580f6c7bb7d85bf"
+      }
     },
     "static-fm": {
       "code": "B2",
@@ -107,7 +127,12 @@
         0.4179
       ],
       "ground": null,
-      "art": null
+      "art": null,
+      "files": {
+        "png": "4f3f3b481516a73b",
+        "thumb.png": "cea5e99209d08a8b",
+        "flat.webp": "68a719b4540b6156"
+      }
     },
     "paper-tiger": {
       "code": "B3",
@@ -128,7 +153,12 @@
         0.8388,
         0.6939
       ],
-      "art": null
+      "art": null,
+      "files": {
+        "png": "ca929ea223e443b9",
+        "thumb.png": "202eaf14438c7f28",
+        "flat.webp": "c0f791c641c1105b"
+      }
     },
     "marmalade": {
       "code": "C1",
@@ -149,7 +179,12 @@
         0.3613,
         0.0103
       ],
-      "art": null
+      "art": null,
+      "files": {
+        "png": "8d5425eed7072a0e",
+        "thumb.png": "c6f5cfa0674c6244",
+        "flat.webp": "84466a23f7978383"
+      }
     },
     "umbrella-club": {
       "code": "C2",
@@ -170,7 +205,12 @@
         0.1022,
         0.2159
       ],
-      "art": null
+      "art": null,
+      "files": {
+        "png": "8b5018228d0c1d7a",
+        "thumb.png": "dce0f6f5baf65ff3",
+        "flat.webp": "5df4adb90a0f63ed"
+      }
     },
     "quiet-hours": {
       "code": "C3",
@@ -186,7 +226,11 @@
         0.0152,
         0.0513
       ],
-      "art": null
+      "art": null,
+      "files": {
+        "png": "ddac1fe7d4958127",
+        "thumb.png": "22ea373a9b82bf66"
+      }
     },
     "low-tide": {
       "code": "D1",
@@ -207,7 +251,12 @@
         0.7991,
         0.5333
       ],
-      "art": null
+      "art": null,
+      "files": {
+        "png": "4baa72296dd96882",
+        "thumb.png": "60643e04789fdf3a",
+        "flat.webp": "5417324607781b59"
+      }
     },
     "postcard-press": {
       "code": "D2",
@@ -228,7 +277,12 @@
         0.8388,
         0.6867
       ],
-      "art": null
+      "art": null,
+      "files": {
+        "png": "612c74d5455def50",
+        "thumb.png": "db29d15ca694ac8f",
+        "flat.webp": "e30be1ad66a877b2"
+      }
     },
     "segfault-soda": {
       "code": "D3",
@@ -249,7 +303,12 @@
         0.0048,
         0.0037
       ],
-      "art": null
+      "art": null,
+      "files": {
+        "png": "5889727a5d4f5247",
+        "thumb.png": "8041f8a706bde825",
+        "flat.webp": "275dece7c5bc0cdf"
+      }
     }
   }
 }

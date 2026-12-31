@@ -21,7 +21,7 @@
 
 ## 五分钟跑起来
 
-需要 [Node.js](https://nodejs.org) 22 或更新的版本。
+需要 [Node.js](https://nodejs.org) 22.12 或更新的版本。
 
 ```sh
 git clone https://github.com/<你的账号>/vending-portfolio.git
@@ -34,7 +34,7 @@ npm run dev
 
 ## 换成你自己的
 
-1. 打开 `content/site.json`，改 `name`、`neon` 的两行字、`tagline`、`about`、`contact` 和 `qr.url`。
+1. 打开 `content/site.json`，改 `name`、`tagline`、`about`、`contact` 和 `qr.url`。机器招牌、霓虹灯牌、铭牌、浏览器标题和二维码下面那行小字都会跟着变；只有想让它们写别的内容时，才需要另外设置 `neon`、`title`、`description` 或 `qr.caption`。
 2. 打开 `content/projects.json`，把示例项目换成你的，1 到 16 个都行。没有项目的货位会放一只铝罐。
 3. 保存。`npm run dev` 开着的时候，罐子、招牌和铭牌会自动重画，页面自动刷新。没开的话运行 `npm run cans`。
 4. `npm run build` 把成品放进 `dist/`。
@@ -78,14 +78,16 @@ npm run cans
 | `npm run build` | 检查类型，构建到 `dist/`，再检查成品。 |
 | `npm run preview` | 像正式服务器那样打开 `dist/`。 |
 | `npm run check` | 只检查类型。 |
+| `npm test` | 内容检查、印罐工具和页面模板的自动测试。 |
 | `npm run check:content` | 罐子没跟上 `content/` 时报错。 |
 
 ## 浏览器和已知限制
 
-- 支持新版 Chrome、Edge、Firefox、Safari，电脑和手机都可以。3D 场景需要 WebGL 2；没有的话访客看到的是 Collection 页，内容是全的。
-- 罐子和机器上的字只支持拉丁字母（含重音符号），罐子背面的小字还支持希腊和西里尔字母。霓虹灯牌只有大写字母、数字和少量标点。中文、日文等名字可以正常写在页面文字里；要印在罐子上，需要自己画那只罐子的 SVG；机器招牌请用拉丁拼写（`marquee.name`）。
+- 目前只在 Chrome 上测过（电脑和手机尺寸）。Safari 和 Firefox 应该能用，代码里没有只针对 Chrome 的写法，但还没有测；发现问题欢迎提 issue。3D 场景需要 WebGL 2；没有的话访客看到的是 Collection 页，内容是全的。
+- 罐子和机器上的字只支持拉丁字母（含重音符号），罐子背面的小字还支持希腊和西里尔字母。霓虹灯牌只有大写字母、数字和少量标点。中文、日文等文字可以正常写在所有页面文字里。你自己的名字是中文时，加一个拉丁拼写就够了：`"marquee": { "name": "Ye Lin" }`，招牌、霓虹灯和铭牌都会用它，`name` 保持中文不变。项目名是中文时，自己画那只罐子的 SVG（见 [docs/CANS.md](docs/CANS.md)）；手绘的罐子不受印罐字体的限制。
 - 机器最多放 16 只罐子，这是模型决定的，不是设置项。
-- Collection 页每只罐子的两张图，要靠本机的 Chromium 内核浏览器（Chrome、Edge、Chromium、Brave 之一）渲染。没有的话 `npm run cans` 会照常印其他内容并给出提示，Collection 页改用平铺的标签图。
+- Collection 页每只罐子的图（一张静止图，一条罐子转动的连续帧），要靠本机的 Chromium 内核浏览器（Chrome、Edge、Chromium、Brave 之一）渲染。没有的话 `npm run cans` 会照常印其他内容并给出提示，Collection 页改用平铺的标签图。开着 `npm run dev` 改内容时罐子会自动重印，但这些图要等 `npm run cans` 才重画。
+- `"draft": true` 只是不让项目进构建结果，源文件还在仓库里。仓库公开的话，草稿的文字和罐子图也是公开的。
 - 3D 场景约 1 MB 的 JavaScript（three.js）和 0.9 MB 的模型，在页面先显示出来之后才加载。
 
 ## 许可

@@ -14,21 +14,37 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ART_VERSION, FONTS, LAYOUTS, MOTIFS, PATTERNS, SCENES, canSet, parseColour } from './can-art.mjs';
 
 /** How many projects the machine shows, and how many more a development preview can hold as drafts. */
 export const MOST = 16;
 export const MOST_WITH_DRAFTS = 20;
 
+const here = path.dirname(fileURLToPath(import.meta.url));
+/** What the neon sign can say: the characters scripts/make-outlines.mjs made tubes for. */
+const NEON = new Set(JSON.parse(fs.readFileSync(path.join(here, '..', '..', 'src', 'neon', 'assets', 'chars.json'), 'utf8')));
+
 const NEONS = ['cyan', 'blue', 'red', 'amber'];
 const isText = (v) => typeof v === 'string' && v.trim().length > 0;
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** A full web address, http or https, with a host. */
 const isLink = (v) => {
+  if (typeof v !== 'string') return false;
   try {
-    return ['http:', 'https:'].includes(new URL(v).protocol);
+    const url = new URL(v);
+    return ['http:', 'https:'].includes(url.protocol) && url.host.length > 0;
   } catch {
     return false;
   }
 };
+/** What a contact line may open: a web address, or mail or a phone number with something after the colon. */
+const isContact = (v) => isLink(v) || (typeof v === 'string' && /^(mailto|tel):\S+$/.test(v.trim()));
+/** An address as browsers and QR readers take it: letters outside ASCII written as %XX and xn--. One that is plain already is left exactly as written. */
+const ascii = (url) => (/^[\x21-\x7e]+$/.test(url) ? url : new URL(url).href);
+const quoted = (list) => list.map((c) => `"${c}"`).join(', ');
+/** Names Windows keeps for itself: a file called con.svg cannot be made there. */
+const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
 
 class ContentError extends Error {
   constructor(problems) {
@@ -38,11 +54,10 @@ class ContentError extends Error {
   }
 }
 
-function readJson(file, problems) {
-  const rel = path.relative(process.cwd(), file) || file;
+function readJson(file, rel, problems) {
   if (!fs.existsSync(file)) {
     problems.push(`${rel} is missing.`);
-    return null;
+    return undefined;
   }
   const text = fs.readFileSync(file, 'utf8');
   try {
@@ -56,7 +71,7 @@ function readJson(file, problems) {
       where = ` (line ${before.split('\n').length}, column ${before.length - before.lastIndexOf('\n')})`;
     }
     problems.push(`${rel} is not valid JSON${where}: ${String(error.message).replace(/ in JSON at position \d+.*/, '')}. Look for a missing comma or quote just before that place.`);
-    return null;
+    return undefined;
   }
 }
 
@@ -70,6 +85,21 @@ const initials = (name) =>
     .slice(0, 3)
     .toUpperCase();
 
+/** The artwork files in content/wraps, by the names they really have on the disk. */
+function wraps(root) {
+  const dir = path.join(root, 'content', 'wraps');
+  return fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => /\.svg$/i.test(name)) : [];
+}
+
+/**
+ * The hand-drawn artwork of a can, if it has one: the path of content/wraps/<slug>.svg.
+ * By the directory's own listing, so "Night-Bus.svg" is not taken for "night-bus.svg"
+ * on a disk that does not tell capitals apart, when a Linux server would not.
+ */
+export function artOf(root, slug) {
+  return wraps(root).includes(`${slug}.svg`) ? path.join(root, 'content', 'wraps', `${slug}.svg`) : null;
+}
+
 /**
  * Both files, checked. Returns
  *   site       content/site.json with every default filled in
@@ -79,124 +109,179 @@ const initials = (name) =>
  */
 export function loadContent(root) {
   const problems = [];
-  const site = readJson(path.join(root, 'content', 'site.json'), problems);
-  const list = readJson(path.join(root, 'content', 'projects.json'), problems);
-  const ui = JSON.parse(fs.readFileSync(path.join(root, 'src', 'strings.json'), 'utf8'));
-  if (!site || !list) throw new ContentError(problems);
-
   const S = 'content/site.json';
   const P = 'content/projects.json';
+  const site = readJson(path.join(root, 'content', 'site.json'), S, problems);
+  const list = readJson(path.join(root, 'content', 'projects.json'), P, problems);
+  const ui = JSON.parse(fs.readFileSync(path.join(root, 'src', 'strings.json'), 'utf8'));
   const need = (ok, message) => {
     if (!ok) problems.push(message);
-    return ok;
+    return !!ok;
   };
+  /** Optional text: absent, or a string with something in it. */
+  const optional = (v) => v === undefined || isText(v);
+  if (site !== undefined) need(isObject(site), `${S} must be one object: { "name": … }.`);
+  if (list !== undefined) need(Array.isArray(list), `${P} must be a list: [ { "slug": … }, … ].`);
+  if (!isObject(site) || !Array.isArray(list)) throw new ContentError(problems);
 
   // ---- the site ----
-  if (!need(site && typeof site === 'object' && !Array.isArray(site), `${S} must be one object: { "name": … }.`)) throw new ContentError(problems);
-  need(isText(site.name), `${S}: "name" is missing. It is the name on the machine's sign, for example "name": "Your Name".`);
+  need(isText(site.name), `${S}: "name" is missing. It is your name, for example "name": "Your Name".`);
   const name = isText(site.name) ? site.name.trim() : 'Your Name';
-  const neon = site.neon ?? [name, 'Portfolio'];
-  if (need(Array.isArray(neon) && neon.length === 2 && neon.every(isText), `${S}: "neon" must be two lines of text, for example "neon": ["Your Name", "Portfolio"].`)) {
-    neon.forEach((line, i) => {
-      const missing = canSet('sign', line.toUpperCase());
-      need(!missing.length, `${S}: "neon" line ${i + 1} ("${line}") has ${missing.map((c) => `"${c}"`).join(', ')}, which the neon lettering cannot bend. It has capital letters A to Z (accents included), digits and . , ' & ! ? - + / :`);
-    });
-  }
-  const marquee = { name: site.marquee?.name ?? name, link: site.marquee?.link ?? 'About me' };
+  need(site.lang === undefined || (typeof site.lang === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(site.lang)), `${S}: "lang" must be a language code such as "en", "fr" or "zh-CN".`);
+
+  // The lettering on the machine is Latin. A name in another script gives a Latin spelling
+  // once, as "marquee.name", and the sign, the neon and the plate all use it.
+  const given = site.marquee;
+  need(given === undefined || isObject(given), `${S}: "marquee" must be an object: { "name": "…" }.`);
+  const marqueeIn = isObject(given) ? given : {};
+  const marquee = { name: marqueeIn.name ?? name, link: marqueeIn.link ?? 'About me' };
+  const latinHint = `The lettering on the machine is Latin. Give a Latin spelling once, "marquee": { "name": "Ye Lin" }, and the sign, the neon and the plate use it; "name" itself can stay as it is for the page.`;
+  let latin = name;
   for (const [key, value] of Object.entries(marquee)) {
     if (!need(isText(value), `${S}: "marquee.${key}" must be text.`)) continue;
     const missing = canSet('sign', value);
-    need(!missing.length, `${S}: the machine's sign cannot print ${missing.map((c) => `"${c}"`).join(', ')} in "${value}". Its lettering covers Latin letters, digits and common punctuation. Set "marquee": { "name": "…" } to a spelling it can print.`);
+    if (need(!missing.length, key === 'name' && marqueeIn.name === undefined ? `${S}: the machine's sign cannot print ${quoted(missing)} in your name, "${value}". ${latinHint}` : `${S}: the machine's sign cannot print ${quoted(missing)} in "marquee.${key}" ("${value}"). Its lettering covers Latin letters, digits and common punctuation.`) && key === 'name') latin = value.trim();
   }
   need(String(marquee.name).length <= 22, `${S}: "${marquee.name}" is too long for the machine's sign (22 characters at most). Set a shorter "marquee": { "name": "…" }; the full name can stay in "name".`);
-  const plate = site.plate ?? {};
+
+  const neon = site.neon ?? [latin, 'Portfolio'];
+  if (need(Array.isArray(neon) && neon.length === 2 && neon.every(isText), `${S}: "neon" must be two lines of text, for example "neon": ["Your Name", "Portfolio"].`)) {
+    neon.forEach((line, i) => {
+      if (!need(!/[\r\n]/.test(line), `${S}: "neon" line ${i + 1} has a line break in it. The sign has two lines: give each as its own text.`)) return;
+      const missing = [...new Set([...line.toUpperCase()].filter((c) => !NEON.has(c)))];
+      need(!missing.length, `${S}: "neon" line ${i + 1} ("${line}") has ${quoted(missing)}, which the neon lettering cannot bend. It has capital letters A to Z (most accents included), digits and . , ' & ! ? - + / :${site.neon === undefined ? ` ${latinHint}` : ''}`);
+    });
+  }
+  const plateIn = site.plate;
+  need(plateIn === undefined || isObject(plateIn), `${S}: "plate" must be an object: { "title": "…", "works": "…", "spec": "…" }.`);
+  const plate = isObject(plateIn) ? plateIn : {};
   const plateLines = {
-    title: plate.title ?? `${name.toUpperCase()}    /    MODEL 01`,
+    title: plate.title ?? `${latin.toUpperCase()}    /    MODEL 01`,
     works: plate.works ?? '{COUNT}  WORKS    •    COLLECTION  01',
-    spec: plate.spec ?? `${initials(name)} — 01     /     6500 K     /     4 × 4`,
+    spec: plate.spec ?? `${initials(latin)} — 01     /     6500 K     /     4 × 4`,
   };
   for (const [key, value] of Object.entries(plateLines)) {
     if (!need(isText(value), `${S}: "plate.${key}" must be text.`)) continue;
     const missing = canSet('sans', value.replace('{COUNT}', ''));
-    need(!missing.length, `${S}: "plate.${key}" has ${missing.map((c) => `"${c}"`).join(', ')}, which the plate's lettering cannot print.`);
+    // With the name's own letters missing, the sign has said so already.
+    if (plate[key] !== undefined || latin !== name || !canSet('sign', name).length) need(!missing.length, `${S}: "plate.${key}" has ${quoted(missing)}, which the plate's lettering cannot print.`);
   }
-  need(isText(site.tagline ?? ''), `${S}: "tagline" is missing: one line under the name, for example "Things I made, kept cold."`);
-  need(site.title === undefined || isText(site.title), `${S}: "title" must be text: the browser tab's title.`);
-  need(site.description === undefined || isText(site.description), `${S}: "description" must be text: what search results show. "{Count}" in it becomes the number of projects.`);
-  const about = site.about ?? [];
+  need(isText(site.tagline), `${S}: "tagline" is missing: one line beside the machine, for example "Things I made, kept cold."`);
+  need(optional(site.title), `${S}: "title" must be text: the browser tab's title.`);
+  need(optional(site.description), `${S}: "description" must be text: what search results show. "{Count}" in it becomes the number of projects.`);
+  const about = site.about;
   need(Array.isArray(about) && about.length > 0 && about.every(isText), `${S}: "about" must be a list of paragraphs, for example "about": ["I make …"].`);
-  const contact = site.contact ?? [];
-  if (need(Array.isArray(contact) && contact.length > 0, `${S}: "contact" must list at least one way to reach you: { "label": "Email", "value": "you@example.com", "href": "mailto:you@example.com" }.`)) {
+  const contact = site.contact;
+  if (need(Array.isArray(contact) && contact.length > 0, `${S}: "contact" must list at least one way to reach you: [{ "label": "Email", "value": "you@example.com", "href": "mailto:you@example.com" }].`)) {
     contact.forEach((c, i) => {
-      need(c && isText(c.label) && isText(c.value), `${S}: contact ${i + 1} needs a "label" and a "value".`);
-      need(c && isText(c.href) && /^(https?:|mailto:|tel:)/.test(c.href), `${S}: contact ${i + 1}${c?.label ? ` ("${c.label}")` : ''} needs an "href" that starts with https://, mailto: or tel:.`);
+      if (!need(isObject(c), `${S}: "contact" entry ${i + 1} must be an object with "label", "value" and "href".`)) return;
+      need(isText(c.label) && isText(c.value), `${S}: "contact" entry ${i + 1} needs a "label" and a "value", both text.`);
+      need(isContact(c.href), `${S}: "contact" entry ${i + 1}${isText(c.label) ? ` ("${c.label}")` : ''} needs an "href": a full web address (https://…), mailto: and an address, or tel: and a number.`);
     });
   }
-  const qr = site.qr ?? {};
-  need(isLink(qr.url), `${S}: "qr.url" must be a full web address (https://…). Every can's QR code leads there.`);
-  const qrHost = isLink(qr.url) ? new URL(qr.url).host + new URL(qr.url).pathname.replace(/\/$/, '') : '';
-  const qrCaption = qr.caption ?? qrHost;
-  need(String(qr.url ?? '').length <= 120, `${S}: "qr.url" is too long to print as a QR code this small (120 characters at most).`);
-  const groups = site.groups ?? {};
-  need(groups && typeof groups === 'object' && !Array.isArray(groups), `${S}: "groups" must be an object: { "apps": { "label": "Apps", "neon": "blue" } }.`);
+  const qrIn = site.qr;
+  need(qrIn === undefined || isObject(qrIn), `${S}: "qr" must be an object: { "url": "https://…" }.`);
+  const qr = isObject(qrIn) ? qrIn : {};
+  let qrUrl = 'https://example.com';
+  let qrCaption = 'example.com';
+  if (need(isLink(qr.url), `${S}: "qr.url" must be a full web address (https://…). Every can's QR code leads there.`)) {
+    qrUrl = ascii(qr.url.trim());
+    need(qrUrl.length <= 120, `${S}: "qr.url" is too long to print as a QR code this small: ${qrUrl.length} characters as a QR code stores it (${qrUrl.length > qr.url.length ? 'letters outside ASCII take several each; ' : ''}120 at most).`);
+    const parsed = new URL(qrUrl);
+    // What is printed under the code when no caption is given: the host and the path, as people write them.
+    let plain = parsed.host + parsed.pathname.replace(/\/$/, '');
+    try {
+      plain = decodeURI(plain);
+    } catch {
+      // Left as it is.
+    }
+    need(optional(qr.caption), `${S}: "qr.caption" must be text: the small line under the QR code.`);
+    qrCaption = isText(qr.caption) ? qr.caption.trim() : plain;
+    const missing = canSet('sans', qrCaption);
+    need(!missing.length, `${S}: the line under the QR code ("${qrCaption}") has ${quoted(missing)}, which the can's small print cannot print. Set "qr.caption" to something in Latin letters.`);
+  }
+  need(optional(qr.name), `${S}: "qr.name" must be text: what a screen reader says for the QR code.`);
+  const groupsIn = site.groups;
+  need(groupsIn === undefined || isObject(groupsIn), `${S}: "groups" must be an object: { "apps": { "label": "Apps", "neon": "blue" } }.`);
+  const groups = isObject(groupsIn) ? groupsIn : {};
   for (const [key, g] of Object.entries(groups)) {
     need(/^[a-z0-9-]+$/.test(key), `${S}: group "${key}" must be lower-case letters, digits and hyphens.`);
-    need(g && isText(g.label), `${S}: group "${key}" needs a "label".`);
-    need(g && NEONS.includes(g.neon ?? 'cyan'), `${S}: group "${key}" has "neon": "${g?.neon}". Choose one of: ${NEONS.join(', ')}.`);
+    if (!need(isObject(g) && isText(g.label), `${S}: "groups.${key}" needs a "label", for example { "label": "Apps", "neon": "blue" }.`)) continue;
+    need(g.neon === undefined || NEONS.includes(g.neon), `${S}: "groups.${key}.neon" is ${JSON.stringify(g.neon)}. Choose one of: ${NEONS.join(', ')}.`);
   }
 
   // ---- the projects ----
-  if (!need(Array.isArray(list), `${P} must be a list: [ { "slug": … }, … ].`)) throw new ContentError(problems);
-  const shown = list.filter((p) => p && !p.draft);
+  const entries = list.filter(isObject);
+  const shown = entries.filter((p) => p.draft !== true);
   need(shown.length >= 1, `${P}: there is no project to show. Add at least one (one that is not "draft": true).`);
   need(shown.length <= MOST, `${P}: the machine holds ${MOST} cans and there are ${shown.length} projects. Take ${shown.length - MOST} out, or mark ${shown.length - MOST === 1 ? 'it' : 'them'} "draft": true.`);
   need(list.length <= MOST_WITH_DRAFTS, `${P}: ${list.length} entries, drafts included. ${MOST_WITH_DRAFTS} is the most the preview can hold.`);
+  const drawnByHand = wraps(root);
   const seen = new Set();
   list.forEach((p, i) => {
-    const who = p && isText(p.slug) ? `"${p.slug}"` : `entry ${i + 1}`;
-    if (!need(p && typeof p === 'object' && !Array.isArray(p), `${P}: entry ${i + 1} must be an object.`)) return;
-    if (need(isText(p.slug) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.slug), `${P}: entry ${i + 1}${isText(p.title) ? ` ("${p.title}")` : ''} needs a "slug" of lower-case letters, digits and hyphens, for example "night-bus". It is the project's address and file name.`)) {
+    if (!need(isObject(p), `${P}: entry ${i + 1} must be an object: { "slug": "…", "title": "…" }.`)) return;
+    const okSlug = need(typeof p.slug === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.slug), `${P}: entry ${i + 1}${isText(p.title) ? ` ("${p.title}")` : ''} needs a "slug" of lower-case letters, digits and hyphens, for example "night-bus". It is the project's address and file name.`);
+    const who = okSlug ? `"${p.slug}"` : `entry ${i + 1}`;
+    if (okSlug) {
+      need(p.slug.length <= 48, `${P}: the slug "${p.slug}" is too long for a file name everywhere (48 characters at most).`);
+      need(!RESERVED.test(p.slug), `${P}: "${p.slug}" cannot be a slug: Windows keeps that name for itself and no file can be called ${p.slug}.png there. Try "${p.slug}-app".`);
       need(!seen.has(p.slug), `${P}: the slug "${p.slug}" is used twice. Each project needs its own.`);
       seen.add(p.slug);
+      // content/wraps/Night-Bus.svg would be this can's artwork on a Mac and nobody's on Linux.
+      const near = drawnByHand.find((file) => file !== `${p.slug}.svg` && file.toLowerCase() === `${p.slug}.svg`);
+      need(!near, `content/wraps/${near} is spelled differently from the slug "${p.slug}". Rename it to ${p.slug}.svg, all lower case: some computers tell capitals apart and some do not.`);
     }
+    const soon = p.comingSoon === true;
+    const own = okSlug && drawnByHand.includes(`${p.slug}.svg`);
+    for (const key of ['comingSoon', 'draft', 'showStatus']) need(p[key] === undefined || typeof p[key] === 'boolean', `${P}: ${who}: "${key}" must be true or false, without quotes.`);
     need(isText(p.title), `${P}: ${who} needs a "title".`);
     need(isText(p.category), `${P}: ${who} needs a "category": two or three words under the name, like "Transit app".`);
-    if (!p.comingSoon) {
+    if (soon) {
+      for (const key of ['question', 'description', 'problem']) need(optional(p[key]), `${P}: ${who}: "${key}" must be text (it may be left out while the project is "comingSoon").`);
+    } else {
       need(isText(p.question), `${P}: ${who} needs a "question": the line on the back of its can. (Or mark it "comingSoon": true to show the can only.)`);
       need(isText(p.description), `${P}: ${who} needs a "description": the paragraph on its page.`);
       need(isText(p.problem), `${P}: ${who} needs a "problem": a sentence or two on the card that shows when the label is peeled.`);
     }
-    const f = p.facts ?? {};
-    need(f && typeof f === 'object' && !Array.isArray(f), `${P}: ${who}: "facts" must be an object with "goesIn", "comesOut", "madeWith" and "status".`);
-    for (const key of ['goesIn', 'madeWith', 'status']) need(f[key] === undefined || isText(f[key]), `${P}: ${who}: "facts.${key}" must be text.`);
-    need(f.comesOut === undefined || (Array.isArray(f.comesOut) && f.comesOut.every(isText) && f.comesOut.length <= 4), `${P}: ${who}: "facts.comesOut" must be a list of up to four short lines.`);
-    for (const key of ['link', 'site']) need(p[key] === undefined || isLink(p[key]), `${P}: ${who}: "${key}" must be a full web address (https://…).`);
-    need(p.group === undefined || p.group in groups, `${P}: ${who} is in group "${p.group}", which content/site.json does not have. Its groups are: ${Object.keys(groups).join(', ') || '(none)'}.`);
-    for (const key of ['comingSoon', 'draft', 'showStatus']) need(p[key] === undefined || typeof p[key] === 'boolean', `${P}: ${who}: "${key}" must be true or false, without quotes.`);
+    const factsOk = need(p.facts === undefined || isObject(p.facts), `${P}: ${who}: "facts" must be an object with "goesIn", "comesOut", "madeWith" and "status".`);
+    const f = factsOk && p.facts ? p.facts : {};
+    for (const key of ['goesIn', 'madeWith', 'status']) need(optional(f[key]), `${P}: ${who}: "facts.${key}" must be text.`);
+    const comesOutOk = need(f.comesOut === undefined || (Array.isArray(f.comesOut) && f.comesOut.every(isText) && f.comesOut.length <= 4), `${P}: ${who}: "facts.comesOut" must be a list of up to four short lines, for example ["A map", "A route"].`);
+    for (const key of ['link', 'site']) need(p[key] === undefined || isLink(p[key]), `${P}: ${who}: "${key}" must be a full web address (https://…), in quotes.`);
+    need(p.group === undefined || (typeof p.group === 'string' && Object.hasOwn(groups, p.group)), `${P}: ${who}: "group" is ${JSON.stringify(p.group)}, which content/site.json does not have. Its groups are: ${Object.keys(groups).join(', ') || '(none)'}.`);
 
     // The can.
+    if (!need(p.can === undefined || isObject(p.can), `${P}: ${who}: "can" must be an object: { "layout": "bigtype", "colors": ["#101820", "#f2aa4c"] }.`)) return;
     const can = p.can ?? {};
-    if (!need(can && typeof can === 'object' && !Array.isArray(can), `${P}: ${who}: "can" must be an object: { "layout": "bigtype", "colors": ["#101820", "#f2aa4c"] }.`)) return;
-    need(can.layout === undefined || can.layout in LAYOUTS, `${P}: ${who}: "can.layout" is "${can.layout}". Choose one of: ${Object.keys(LAYOUTS).join(', ')}.`);
-    need(can.font === undefined || can.font in FONTS, `${P}: ${who}: "can.font" is "${can.font}". Choose one of: ${Object.keys(FONTS).filter((k) => k !== 'sign').join(', ')}.`);
-    need(can.motif === undefined || can.motif in MOTIFS, `${P}: ${who}: "can.motif" is "${can.motif}". Choose one of: ${Object.keys(MOTIFS).join(', ')}.`);
-    need(can.scene === undefined || SCENES.includes(can.scene), `${P}: ${who}: "can.scene" is "${can.scene}". Choose one of: ${SCENES.join(', ')}.`);
-    need(can.pattern === undefined || PATTERNS.includes(can.pattern), `${P}: ${who}: "can.pattern" is "${can.pattern}". Choose one of: ${PATTERNS.join(', ')}.`);
+    const one = (value, choices) => value === undefined || (typeof value === 'string' && choices.includes(value));
+    const fonts = Object.keys(FONTS).filter((k) => k !== 'sign');
+    const layoutOk = need(one(can.layout, Object.keys(LAYOUTS)), `${P}: ${who}: "can.layout" is ${JSON.stringify(can.layout)}. Choose one of: ${Object.keys(LAYOUTS).join(', ')}.`);
+    const fontOk = need(one(can.font, fonts), `${P}: ${who}: "can.font" is ${JSON.stringify(can.font)}. Choose one of: ${fonts.join(', ')}.`);
+    need(one(can.motif, Object.keys(MOTIFS)), `${P}: ${who}: "can.motif" is ${JSON.stringify(can.motif)}. Choose one of: ${Object.keys(MOTIFS).join(', ')}.`);
+    need(one(can.scene, SCENES), `${P}: ${who}: "can.scene" is ${JSON.stringify(can.scene)}. Choose one of: ${SCENES.join(', ')}.`);
+    need(one(can.pattern, PATTERNS), `${P}: ${who}: "can.pattern" is ${JSON.stringify(can.pattern)}. Choose one of: ${PATTERNS.join(', ')}.`);
+    need(can.seed === undefined || typeof can.seed === 'number' || typeof can.seed === 'string', `${P}: ${who}: "can.seed" must be a number: change it to shuffle a pattern.`);
+    need(can.frontOnly === undefined || typeof can.frontOnly === 'boolean', `${P}: ${who}: "can.frontOnly" must be true or false, without quotes.`);
     if (need(can.colors === undefined || (Array.isArray(can.colors) && can.colors.length >= 2 && can.colors.length <= 4), `${P}: ${who}: "can.colors" must be two to four colours, the can's ground first: ["#101820", "#f2aa4c"].`)) {
       (can.colors ?? []).forEach((c, n) => {
-        const ok = parseColour(c, n === 0) !== undefined;
-        need(ok, `${P}: ${who}: "can.colors" has "${c}". Write a colour as "#rrggbb"${n === 0 ? ', or "metal" for bare aluminium' : ''}, or "silver" for silver ink.`);
+        need(typeof c === 'string' && parseColour(c, n === 0) !== undefined, `${P}: ${who}: "can.colors" has ${JSON.stringify(c)}. Write a colour as "#rrggbb"${n === 0 ? ', or "metal" for bare aluminium' : ''}, or "silver" for silver ink.`);
       });
     }
-    if (isText(p.title)) {
-      const font = FONTS[can.font] ? can.font : (LAYOUTS[can.layout]?.font ?? 'poster');
-      const missing = [...new Set([...canSet(font, p.title), ...canSet(font, p.title.toUpperCase())])];
-      need(!missing.length, `${P}: ${who}: the can's "${font}" lettering has no ${missing.map((c) => `"${c}"`).join(', ')} (in "${p.title}"). Try "can": { "font": "sans" }, or draw the can yourself as content/wraps/${p.slug}.svg.`);
+    if (need(can.panel === undefined || (Array.isArray(can.panel) && can.panel.length >= 1 && can.panel.length <= 2), `${P}: ${who}: "can.panel" must be one or two colours for the back panel, paper first: ["#fbf5e6", "#1a1a1a"].`)) {
+      (can.panel ?? []).forEach((c) => need(typeof c === 'string' && parseColour(c) !== undefined && parseColour(c) !== 'none', `${P}: ${who}: "can.panel" has ${JSON.stringify(c)}. Write a colour as "#rrggbb".`));
     }
-    for (const [what, value] of [['title', p.title], ['category', p.category], ['question', p.question], ['facts', [f.goesIn, ...(f.comesOut ?? []), f.madeWith, f.status].filter(isText).join(' ')]]) {
+    // A can drawn by hand is printed from its own file: what the printer's fonts can spell does not come into it.
+    if (own) return;
+    if (isText(p.title) && layoutOk && fontOk) {
+      const font = can.font ?? LAYOUTS[can.layout ?? 'bigtype'].font;
+      const missing = [...new Set([...canSet(font, p.title), ...canSet(font, p.title.toUpperCase())])];
+      need(!missing.length, `${P}: ${who}: the can's "${font}" lettering has no ${quoted(missing)} (in "${p.title}"). Try "can": { "font": "sans" }, or draw the can yourself as content/wraps/${okSlug ? p.slug : '<slug>'}.svg (docs/CANS.md).`);
+    }
+    const small = [['title', p.title], ['category', p.category], ...(soon ? [] : [['question', p.question], ['facts', [f.goesIn, ...(comesOutOk && f.comesOut ? f.comesOut : []), f.madeWith, f.status].filter(isText).join(' ')]])];
+    for (const [what, value] of small) {
       if (!isText(value)) continue;
       const missing = canSet('sans', value);
-      need(!missing.length, `${P}: ${who}: the can's small print has no ${missing.map((c) => `"${c}"`).join(', ')} (in its ${what}). The can prints Latin, Greek and Cyrillic letters; other scripts need a can drawn by hand, content/wraps/${p.slug}.svg.`);
+      need(!missing.length, `${P}: ${who}: the can's small print has no ${quoted(missing)} (in its ${what}). The printer has Latin, Greek and Cyrillic letters; for other scripts draw the can yourself as content/wraps/${okSlug ? p.slug : '<slug>'}.svg (docs/CANS.md).`);
     }
   });
   if (problems.length) throw new ContentError(problems);
@@ -207,23 +292,23 @@ export function loadContent(root) {
     neon,
     marquee,
     plate: plateLines,
-    qr: { url: qr.url, caption: qrCaption, name: qr.name ?? `${name} at ${qrCaption}. Opens in a new tab.` },
+    qr: { url: qrUrl, caption: qrCaption, name: qr.name ?? `${name} at ${qrCaption}. Opens in a new tab.` },
   };
   const registry = list.map((p) => ({
     slug: p.slug,
     group: p.group,
     visibility: p.draft ? 'pending' : 'public',
     ...(p.comingSoon ? { comingSoon: true } : {}),
-    ...(p.link ? { link: p.link } : {}),
-    ...(p.site ? { site: p.site } : {}),
+    ...(p.link ? { link: ascii(p.link.trim()) } : {}),
+    ...(p.site ? { site: ascii(p.site.trim()) } : {}),
     ...(p.showStatus ? { showStatus: true } : {}),
     can: p.can ?? {},
   }));
   const copy = {
     ...ui,
-    lang: site.lang ?? 'en',
     site: {
       name,
+      lang: site.lang ?? 'en',
       // The two lines of the neon sign beside the walk.
       neon,
       /** The same two lines as one sentence, for a screen reader. */
@@ -252,7 +337,8 @@ export function loadContent(root) {
  * the drawing code. Part of the fingerprint `npm run cans` records for each can.
  */
 export function designOf(root, entry) {
-  const file = path.join(root, 'content', 'wraps', `${entry.slug}.svg`);
-  if (fs.existsSync(file)) return `own:${crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 16)}`;
+  const file = artOf(root, entry.slug);
+  // Line ends as on Linux, so a Windows checkout gives the same fingerprint.
+  if (file) return `own:${crypto.createHash('sha256').update(fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n')).digest('hex').slice(0, 16)}`;
   return `drawn:${ART_VERSION}:${JSON.stringify(entry.can ?? {})}`;
 }

@@ -2,8 +2,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'vite';
-import { assignCodes, countWord, machineMark, printed } from '../scripts/lib/codes.mjs';
-import { designOf, loadContent } from '../scripts/lib/content.mjs';
+import { assignCodes } from '../scripts/lib/codes.mjs';
+import { loadContent } from '../scripts/lib/content.mjs';
+import { outOfDate, readRecord } from '../scripts/lib/printed.mjs';
+import { esc, fillTemplate, withCount } from '../scripts/lib/template.mjs';
+import { FLAT, THUMB } from '../scripts/lib/wrap.mjs';
 
 /**
  * Single gate for what reaches the browser.
@@ -43,9 +46,6 @@ interface ProjectCopy {
   facts?: { goesIn?: string; comesOut?: string[]; madeWith?: string; status?: string };
 }
 
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
 const MIME: Record<string, string> = { '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg' };
 
 export function contentPlugin(options: { includeUnpublished: boolean }): Plugin & { api: { thumbs(): string[]; slugs(): string[] } } {
@@ -72,31 +72,27 @@ export function contentPlugin(options: { includeUnpublished: boolean }): Plugin 
   }
   /** The path of the file an address stands for. */
   const bare = (url: string) => url.split('?')[0];
-  const readJson = (file: string) => JSON.parse(fs.readFileSync(dir(file), 'utf8'));
 
   function load() {
-    const { site, registry, copy } = loadContent(root);
+    const loaded = loadContent(root);
+    const { registry, copy } = loaded;
     const all: Record<string, ProjectCopy> = copy.projects;
     // Projects that are shown first, in the order of the file, then the drafts: the
     // same codes in a development preview and in a production build.
     const coded = assignCodes(registry);
     // The cans are printed by `npm run cans`, which records what it printed
-    // them from; content that has moved on since must not be built.
+    // them from and what it wrote; content that has moved on since, or a file
+    // that is not the one it wrote, must not be built.
     type Drawn = { code: string; printed: string; qr: { x: number; y: number; width: number; height: number } | null; paper: [number, number, number]; ground?: [number, number, number] | null };
-    const drawn: { machine?: string; plate?: { count: number }; labels?: Record<string, Drawn> } = fs.existsSync(dir('labels', 'codes.json')) ? readJson('labels/codes.json') : {};
-    const stale: string[] = [];
-    for (const p of coded) {
-      const d = drawn.labels?.[p.slug];
-      if (!d || d.code !== p.code || d.printed !== printed(p.code, all[p.slug], copy.label, !!p.comingSoon, designOf(root, p))) stale.push(`the can of "${p.slug}"`);
-    }
-    const publishedCount = coded.filter((p) => p.visibility === 'public').length;
-    if (drawn.machine !== machineMark(site, publishedCount)) stale.push("the machine's sign and plate");
+    const stale = outOfDate(root, loaded);
     if (stale.length) {
       const error = new Error(`content/ has changed since the cans were last printed (${stale.length > 3 ? `${stale.slice(0, 3).join(', ')} and ${stale.length - 3} more` : stale.join(', ')}).\n\n  Run: npm run cans\n`);
       (error as Error & { stale?: boolean }).stale = true;
       throw error;
     }
-    const drawnFor = (slug: string) => drawn.labels![slug];
+    const drawn: { labels: Record<string, Drawn> } = readRecord(root);
+    const publishedCount = coded.filter((p) => p.visibility === 'public').length;
+    const drawnFor = (slug: string) => drawn.labels[slug];
     const projects = coded
       .filter((p) => options.includeUnpublished || p.visibility === 'public')
       .map((p) => {
@@ -144,13 +140,7 @@ export function contentPlugin(options: { includeUnpublished: boolean }): Plugin 
       });
     const { projects: _drop, ...strings } = copy;
     // The count in the site's description follows the published list.
-    const word = countWord(publishedCount);
-    strings.site = {
-      ...strings.site,
-      description: String(strings.site.description)
-        .replace('{Count}', word[0].toUpperCase() + word.slice(1))
-        .replace('{count}', word),
-    };
+    strings.site = { ...strings.site, description: withCount(String(strings.site.description), publishedCount) };
     // Only the groups this build shows. A group whose projects are all
     // unpublished leaves no trace, like the projects themselves.
     const known: Record<string, GroupCopy> = copy.collection.groups ?? {};
@@ -197,7 +187,8 @@ export function contentPlugin(options: { includeUnpublished: boolean }): Plugin 
     };
 
     const card = (p: Item, lead: boolean, last: boolean) => {
-      const size = p.imageIsRender ? 'width="480" height="720"' : 'width="1440" height="700"';
+      // The can's picture, or until there is one the flat print (the small print for a can that is only announced).
+      const size = p.imageIsRender ? 'width="480" height="720"' : p.soon ? `width="${THUMB.width}" height="${THUMB.height}"` : `width="${FLAT.width}" height="${FLAT.height}"`;
       const classes = ['card', p.imageIsRender ? '' : 'card--flat', lead ? 'card--lead' : '', last ? 'card--last' : '', p.soon ? 'card--soon' : ''].filter(Boolean).join(' ');
       // Announced only: the can, its code, its name and the word that it is coming.
       // Nothing to open, so no link, no question and no call to peel the label.
@@ -301,15 +292,7 @@ export function contentPlugin(options: { includeUnpublished: boolean }): Plugin 
     async transformIndexHtml(html) {
       await printing;
       const { strings: t } = load();
-      return html
-        .replace('<!--@collection-->', collectionHtml())
-        .replace('<!--@about-->', aboutHtml())
-        .replace('<!--@contact-->', contactHtml())
-        .replace(/%(\w+(?:\.\w+)+)%/g, (_m, key: string) => {
-          const value = key.split('.').reduce((o: any, k) => o?.[k], t);
-          if (typeof value !== 'string') throw new Error(`index.html: unknown string %${key}%`);
-          return esc(value);
-        });
+      return fillTemplate(html, { collection: collectionHtml, about: aboutHtml, contact: contactHtml }, t);
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {

@@ -17,11 +17,11 @@ For every project this writes:
 | `content/labels/<slug>.png` | The whole print, all the way round the can: front, back panel, QR code. |
 | `content/labels/<slug>.thumb.png` | The same, small, for the cans on the shelf. |
 | `content/labels/<slug>.flat.webp` | The label that peels off, laid flat. |
-| `content/cans/<slug>.webp`, `<slug>.turn.webp` | Two still pictures of the finished can, front and back, for the Collection page. |
+| `content/cans/<slug>.webp`, `<slug>.turn.webp` | For the Collection page: a still picture of the finished can, and a strip of 24 frames of it turning, shown when the card is pointed at. |
 
-It also redraws the sign and the plate inside `public/models/machine.glb`. Commit all of it: the site is built from these files, and the build refuses to run when they are behind `content/`.
+It also redraws the sign and the plate inside `public/models/machine.glb`, and keeps a record of what it printed in `content/labels/codes.json`. Commit all of it: the site is built from these files, and the build refuses to run when they are behind `content/`.
 
-Only cans that changed are printed again, so the second run is quick.
+Only cans that changed are printed again, so the second run is quick. Nothing is written until every can has been drawn: if one of them has a mistake, the run stops with a message and all the files are as they were. If a file is ever damaged or the record is lost, run `npm run cans` again and it is put right; `machine.glb` can also be taken back from git (`git checkout public/models/machine.glb`), since the sign and plate are simply drawn into it again.
 
 ![The twelve sample cans](cans.jpg)
 
@@ -77,7 +77,7 @@ If a name has a letter the chosen font lacks, the message tells you and suggests
 
 ## Drawing a can yourself
 
-Put an SVG at `content/wraps/<slug>.svg` and it is used instead of the generated one.
+Put an SVG at `content/wraps/<slug>.svg` and it is used instead of the generated one. The file name is the slug exactly, in lower case.
 
 The easiest start is to let the printer write its own drawing out and change that:
 
@@ -85,23 +85,46 @@ The easiest start is to let the printer write its own drawing out and change tha
 npm run cans -- --eject night-bus
 ```
 
-This saves `content/wraps/night-bus.svg`. Open it in any vector editor. What to know:
+This saves `content/wraps/night-bus.svg`. From then on that file is the can. Its name, its colours and the text on its back are whatever is drawn in the file: changing them in `content/projects.json` changes the page, not the can. Delete the file to go back to the generated can.
 
-- The artboard is 2262 × 1370 and wraps the can once. The front is centred on x = 565.5; the back panel on x = 1696.5. The left and right edges meet at the seam, so anything that crosses an edge must continue on the other side.
+Open it in any vector editor. What to know:
+
+- The artboard is 2262 × 1370 (`viewBox="0 0 2262 1370"`) and wraps the can once. The front is centred on x = 565.5; the back panel on x = 1696.5. The left and right edges meet at the seam, so anything that crosses an edge must continue on the other side.
 - The band from y = 130 to y = 1230 is the label that peels off. Above and below it is the can's shoulder and foot.
-- Turn text into outlines before you save (in Inkscape: *Path → Object to Path*; in Figma: *Outline stroke / Flatten*; in Illustrator: *Create Outlines*). Text left as text is drawn with whatever font the machine that runs `npm run cans` happens to have.
-- Keep the group with `id="ingredients"` if you want the back panel and its QR code; a `comingSoon` can has it removed.
-- No embedded photos you do not have the right to publish.
+- Turn text into outlines before you save (in Inkscape: *Path → Object to Path*; in Figma: *Outline stroke / Flatten*; in Illustrator: *Create Outlines*). A file with `<text>` in it is refused: text is drawn with whatever font the computer has, and would come out differently elsewhere.
+- Everything must be in the file. `<image>`, links to other files and fonts or styles fetched from elsewhere are refused. Gradients, clips and masks defined in the same file (`fill="url(#name)"`) are fine.
+- A hand-drawn can is not checked against the printer's fonts, so its project may have a name in any script. Draw the name yourself.
 
-Delete the file to go back to the generated can.
+### The back panel and the QR code
+
+The back panel is the group with `id="ingredients"`. The printer needs to find it for two reasons: to know where the QR code is (the page puts a link over it), and to leave the whole panel out for a project that is only announced. So:
+
+- Keep it one group, `<g id="ingredients" …>`, directly under `<svg>` (not inside another group), with at most a `transform="translate(x y)"` on it. How your editor writes the tag (the order of attributes, the quotes, the spacing) does not matter.
+- Keep the QR code's white tile in it: a plain `<rect fill="#fff">` without a transform, inside the peel-off band.
+- If you do not want a back panel, delete the group. The page then has no QR link.
+- Anything the printer cannot make sense of (two things with that id, the panel rotated, the tile missing) stops the run with a message that says what to change. It never guesses.
+
+The QR code in a saved file was made for the address `content/site.json` had at the time; the group remembers it in `data-qr`. If you change `qr.url` later, the printer stops and tells you, so that a can is never printed with a code that leads somewhere other than the page's link. Then either delete the file and `--eject` again, or put a new code in yourself and update `data-qr`. Remove `data-qr` altogether and the code is yours to look after.
+
+### A hand-drawn can that is only announced
+
+For a project with `"comingSoon": true` the printer removes the `ingredients` group, so nothing that is read off the back is printed. In a hand-drawn file without that group it cannot know whether the artwork shows something that is not public yet, and it stops. If everything drawn in the file may be shown now, say so:
+
+```json
+"can": { "frontOnly": true }
+```
 
 ## The QR code
 
-The back of every can carries a QR code made from `qr.url` in `content/site.json`. Change the address, run `npm run cans`, and every can is reprinted with the new code. Check it with your phone's camera on the Collection page.
+The back of every generated can carries a QR code made from `qr.url` in `content/site.json`. Change the address, run `npm run cans`, and every can is reprinted with the new code. Check it with your phone's camera on the Collection page. (Hand-drawn cans: see above.)
 
 ## The pictures for the Collection page
 
-The two still pictures per can are rendered from the real 3D can, by a Chromium-based browser run without a window (Chrome, Edge, Chromium or Brave, whichever is installed; or set the `CHROME` environment variable to one). No browser, no problem: everything else is printed, a note says the pictures were skipped, and the Collection shows the flat label in their place. Run `npm run pictures` later to draw them.
+Each can's still picture and its strip of 24 turning frames are rendered from the real 3D can, by a Chromium-based browser run without a window (Chrome, Edge, Chromium or Brave, whichever is installed; or set the `CHROME` environment variable to one). `npm run cans` does this as its last step, for the cans that changed.
+
+No browser, no problem: everything else is printed, a note says the pictures were skipped, and the Collection shows the flat label in their place (for a can that is only announced, a small copy of its print). Run `npm run pictures` later to draw them, or `npm run pictures -- night-bus` for one can.
+
+The dev server reprints cans as you edit, but does not draw these pictures: until the next `npm run cans`, an edited can is shown flat on the Collection page.
 
 ## Blender
 

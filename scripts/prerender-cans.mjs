@@ -23,6 +23,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { findBrowser, launch } from './lib/cdp.mjs';
+import { loadContent } from './lib/content.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'content', 'cans');
@@ -87,6 +88,8 @@ export async function drawPictures({ only = [], missingBrowserIsFine = false } =
     console.log('WebGL:', await browser.eval('window.prerender.gl'));
 
     const ids = (await browser.eval('window.prerender.ids')).filter((id) => !only.length || only.includes(id));
+    const absent = only.filter((id) => !ids.includes(id));
+    if (absent.length) throw new Error(`The render page has no can called ${absent.join(', ')}.`);
     fs.mkdirSync(out, { recursive: true });
     let stillBytes = 0;
     let turnBytes = 0;
@@ -124,5 +127,13 @@ export async function drawPictures({ only = [], missingBrowserIsFine = false } =
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exit(await drawPictures({ only: process.argv.slice(2).filter((a) => /^[a-z0-9-]+$/.test(a)) }));
+  // Slugs to draw; none means all. One that is not a project is a mistake, not "draw everything".
+  const only = process.argv.slice(2);
+  const known = loadContent(root).registry.map((p) => p.slug);
+  const odd = only.filter((slug) => !known.includes(slug));
+  if (odd.length) {
+    console.error(`Not a project in content/projects.json: ${odd.join(', ')}. The projects are: ${known.join(', ')}.`);
+    process.exit(1);
+  }
+  process.exit(await drawPictures({ only }));
 }

@@ -25,7 +25,7 @@ export interface Project {
    * description, ingredients or flat print in this build.
    */
   soon: boolean;
-  /** Where the QR code is on the flat picture of the print, as shares of its width and height. None on a can without artwork of its own. */
+  /** Where the QR code is on the flat picture of the print, as shares of its width and height. None on a can that is only announced, and on a hand-drawn can that leaves the back panel out. */
   qr: { x: number; y: number; width: number; height: number } | null;
   group: string | null;
   /** The print's main colour, linear RGB: what the can shows until its artwork has loaded. */

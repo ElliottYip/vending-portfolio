@@ -14,7 +14,7 @@ import { font } from './lib/can-art.mjs';
 
 const FONT = 'Archivo-ExpandedBlackItalic.ttf';
 const OUT = new URL('../src/neon/assets/outlines.json', import.meta.url);
-/** What the sign can say. Text is set in capitals. Keep SUPPORTED in src/neon/tube-text.ts the same. */
+/** What the sign can say. Text is set in capitals. Written to chars.json too: the one list the page (src/neon/tube-text.ts) and the content check (scripts/lib/content.mjs) both read. */
 const CHARS = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789?!&.,'-+/:ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝ";
 
 const face = font(FONT);
@@ -46,5 +46,6 @@ for (const char of CHARS) {
 const tops = [...'EHIT'].flatMap((char) => glyphs[char].c.flat().filter((_, i) => i % 3 === 1));
 const out = { font: face.names.fullName.en, unitsPerEm: face.unitsPerEm, capHeight: Math.max(...tops), glyphs };
 writeFileSync(OUT, JSON.stringify(out) + '\n');
+writeFileSync(new URL('../src/neon/assets/chars.json', import.meta.url), JSON.stringify([...CHARS]) + '\n');
 const points = Object.values(glyphs).reduce((sum, glyph) => sum + glyph.c.reduce((count, c) => count + c.length / 3, 0), 0);
 console.log(`outlines.json: ${Object.keys(glyphs).length} glyphs of ${out.font}, ${points} points, ${out.unitsPerEm} units per em, caps ${out.capHeight}`);

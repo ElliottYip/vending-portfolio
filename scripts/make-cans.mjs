@@ -5,6 +5,7 @@
 //   npm run cans -- --check       write nothing; fail if a file is out of date
 //   npm run cans -- --eject <slug>   also save that can's artwork as
 //                                 content/wraps/<slug>.svg, to edit by hand
+//   npm run cans -- --no-pictures    leave the collection's can pictures alone
 //
 // A can is printed all over, like a drinks can: the artwork is one picture of
 // the whole way round, from the neck to where the bottom turns in.
@@ -33,8 +34,8 @@
 // - content/labels/codes.json        the code and the text each can was made
 //                                    with, where the QR code is on the flat
 //                                    picture, and the print's main colour
-// - public/models/machine.glb        its `Marquee` (the lit sign) and `Serial`
-//                                    (the plate) pictures
+// - public/models/machine.glb        its `Marquee` (the lit sign), `Serial`
+//                                    (the plate) and key lettering pictures
 // - content/cans/<slug>.webp, .turn.webp   the can pictures of the collection,
 //                                    by scripts/prerender-cans.mjs, when a
 //                                    Chromium-based browser is on this computer
@@ -44,39 +45,20 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { drawWrap } from './lib/can-art.mjs';
-import { assignCodes, countWord, machineMark, printed } from './lib/codes.mjs';
-import { designOf, loadContent } from './lib/content.mjs';
-import { fixedPictures, marqueeSvg, plateSvg } from './lib/machine-art.mjs';
-import { readGlb, readImage, replaceImage, writeGlb } from './lib/pack-glb.mjs';
+import { assignCodes, machineMark, printed } from './lib/codes.mjs';
+import { artOf, designOf, loadContent } from './lib/content.mjs';
+import { fixedPictures, marqueeSvg, plateSvg, plateWorks } from './lib/machine-art.mjs';
+import { glbBytes, readGlb, readImage, replaceImage } from './lib/pack-glb.mjs';
+import { canIsCurrent, digest, filesOf, readRecord } from './lib/printed.mjs';
+import { readArt } from './lib/svg.mjs';
 import { BAND, FLAT, PRINT, SILVER_INK, THUMB, WRAP } from './lib/wrap.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const at = (...p) => path.join(root, ...p);
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 const render = (svg) => sharp(Buffer.from(svg)).removeAlpha().png({ compressionLevel: 9 }).toBuffer();
 
 const toLinear = (v) => +(v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4).toFixed(4);
-
-/** Where the QR code's white tile is in the artwork, in its own units. */
-function findQr(svg, slug) {
-  const group = svg.match(/<g id="ingredients" transform="translate\(([\d.]+) ([\d.]+)\)"[^>]*>/);
-  const tile = group && svg.slice(group.index).match(/<rect x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)" fill="#fff"\/>/);
-  if (!group || !tile) throw new Error(`content/wraps/${slug}.svg: the "ingredients" group or its QR tile was not found`);
-  const [gx, gy] = [Number(group[1]), Number(group[2])];
-  const [x, y, width, height] = tile.slice(1).map(Number);
-  if (gy + y < BAND.top || gy + y + height > BAND.bottom) throw new Error(`content/wraps/${slug}.svg: the QR code is not on the part of the print that comes off`);
-  return { x: gx + x, y: gy + y, width, height };
-}
-
-/** The artwork without its back panel, for a can that is only announced. */
-function withoutBack(svg, slug) {
-  const from = svg.indexOf('<g id="ingredients"');
-  if (from < 0) return svg;
-  const to = svg.indexOf('</g>', from);
-  if (to < 0 || svg.slice(from + 2, to).includes('<g')) throw new Error(`content/wraps/${slug}.svg: the "ingredients" group is not a plain group that can be left out`);
-  return svg.slice(0, from) + svg.slice(to + 4);
-}
 
 /** The three pictures of one print, and what the page needs to know about it. */
 async function draw(svg) {
@@ -157,64 +139,96 @@ async function draw(svg) {
   return { print, thumb, flat, paper: mean.map(toLinear), ground };
 }
 
-/** Draws every can, the machine's sign and its plate. With `check`, writes nothing and reports what is out of date. */
-export async function drawAll({ check = false, eject = [], log = console.log } = {}) {
-  const { site, registry, copy } = loadContent(root);
+/** Line ends as on Linux, so the same artwork has the same fingerprint wherever it was checked out. */
+const unix = (text) => text.replace(/\r\n?/g, '\n');
+
+/**
+ * Draws every can, the machine's sign and its plate.
+ *
+ * Nothing is written until everything has been drawn: a mistake in the fifth
+ * can leaves the first four as they were. Then each file is written beside
+ * its place and moved in, and the record (codes.json) goes last, so a run that
+ * is cut short is seen as such by the next one and by the build.
+ *
+ *   root    the folder that holds content/ and public/ (this repository)
+ *   check   write nothing; `stale` in the result lists what is out of date
+ *   eject   slugs whose drawn artwork is saved as content/wraps/<slug>.svg first
+ */
+export async function drawAll({ root = repo, check = false, eject = [], log = console.log } = {}) {
+  const at = (...p) => path.join(root, ...p);
+  if (check && eject.length) throw new Error('--check writes nothing and --eject writes a file: use one or the other.');
+  let loaded = loadContent(root);
+
+  // Saving a can's artwork comes first: from here on that file is what the can is made from.
+  for (const slug of eject) {
+    const p = assignCodes(loaded.registry).find((q) => q.slug === slug);
+    if (!p) throw new Error(`--eject ${slug}: content/projects.json has no project with that slug.`);
+    const file = at('content', 'wraps', `${slug}.svg`);
+    if (artOf(root, slug)) throw new Error(`--eject ${slug}: content/wraps/${slug}.svg is already there. Delete it first if you want the drawn can saved again.`);
+    fs.mkdirSync(at('content', 'wraps'), { recursive: true });
+    fs.writeFileSync(file, drawWrap({ project: { ...p, ...loaded.copy.projects[slug] }, strings: loaded.copy.label, qr: loaded.site.qr }));
+    log(`Saved content/wraps/${slug}.svg. From now on this file is the can's artwork: changes to its text or colours in content/projects.json no longer change the can. Delete the file to go back.`);
+  }
+  if (eject.length) loaded = loadContent(root);
+  const { site, registry, copy } = loaded;
   const coded = assignCodes(registry);
   const published = coded.filter((p) => p.visibility === 'public').length;
+
   const stale = [];
+  /** What will be written and taken away, once everything is drawn. */
+  const writes = [];
+  const removes = [];
   const put = (file, data) => {
-    const same = fs.existsSync(file) && fs.readFileSync(file).equals(data);
-    if (same) return false;
+    if (fs.existsSync(file) && fs.readFileSync(file).equals(data)) return false;
     stale.push(path.relative(root, file));
-    if (!check) fs.writeFileSync(file, data);
+    writes.push([file, data]);
     return true;
   };
-  for (const slug of eject) if (!coded.some((p) => p.slug === slug)) throw new Error(`--eject ${slug}: content/projects.json has no project with that slug.`);
 
-  fs.mkdirSync(at('content', 'labels'), { recursive: true });
-  const before = fs.existsSync(at('content', 'labels', 'codes.json')) ? JSON.parse(fs.readFileSync(at('content', 'labels', 'codes.json'), 'utf8')) : {};
+  const before = readRecord(root);
   const codes = {};
   for (const p of coded) {
     const text = copy.projects[p.slug];
-    const file = at('content', 'wraps', `${p.slug}.svg`);
-    let own = fs.existsSync(file);
-    const design = designOf(root, p);
-    const mark = printed(p.code, text, copy.label, !!p.comingSoon, design);
-    const drawnFrom = () => drawWrap({ project: { ...p, ...text }, strings: copy.label, qr: site.qr });
-    if (!own && eject.includes(p.slug)) {
-      fs.mkdirSync(at('content', 'wraps'), { recursive: true });
-      fs.writeFileSync(file, drawnFrom());
-      console.log(`Saved content/wraps/${p.slug}.svg. From now on this file is the can's artwork; delete it to go back to "can" in content/projects.json.`);
-      own = true;
-    }
-    const svg = own ? fs.readFileSync(file, 'utf8') : drawnFrom();
+    const file = artOf(root, p.slug);
+    const own = !!file;
     const where = `content/wraps/${p.slug}.svg`;
-    const size = svg.match(/<svg[^>]*viewBox="0 0 (\d+) (\d+)"/);
-    if (!size || Number(size[1]) !== WRAP.width || Number(size[2]) !== WRAP.height) throw new Error(`${where} must have viewBox="0 0 ${WRAP.width} ${WRAP.height}". See docs/CANS.md.`);
-    if (own && /<text\b|<image\b|<use\b[^>]*href="(?!#)|@import|url\((?!#)/.test(svg)) throw new Error(`${where}: turn lettering into outlines ("Convert to outlines" or "Object to path" in your drawing program) and keep everything inside the file: no <text>, no <image>, no links to other files. See docs/CANS.md.`);
+    const svg = own ? unix(fs.readFileSync(file, 'utf8')) : drawWrap({ project: { ...p, ...text }, strings: copy.label, qr: site.qr });
+    const art = readArt(svg, own ? where : `the drawn can of "${p.slug}"`);
+    const soon = !!p.comingSoon;
     // A can that is only announced keeps its front and loses what is read off its back
     // (the question, the ingredients, the QR code), and no flat picture of it is made:
     // there is no page for it to head. The artwork file itself is left whole.
-    const soon = !!p.comingSoon;
+    // In a hand-drawn file the printer knows the back panel only by its id. Without one it
+    // cannot tell whether anything not yet public is drawn there, so it asks to be told.
+    if (soon && own && !art.back && p.can.frontOnly !== true) {
+      throw new Error(`${where}: "${p.slug}" is only announced ("comingSoon"), and this file has no group with id="ingredients" for the printer to leave out. It cannot tell whether the artwork shows anything that is not public yet. If everything drawn in it may be shown now, say so in content/projects.json: "can": { "frontOnly": true }. See docs/CANS.md.`);
+    }
+    // A hand-drawn back panel carries the QR code it was saved with. The page's link follows
+    // content/site.json; a code that leads somewhere else is not printed.
+    if (!soon && own && art.back?.qrFor && art.back.qrFor !== site.qr.url) {
+      throw new Error(`${where}: its QR code was made for ${art.back.qrFor}, and content/site.json now says ${site.qr.url}. Delete the file and run "npm run cans -- --eject ${p.slug}" to draw it again, or replace the code yourself and change data-qr on the "ingredients" group to the new address (take data-qr off to look after it yourself from now on). See docs/CANS.md.`);
+    }
+    const shown = soon && art.back ? svg.slice(0, art.back.start) + svg.slice(art.back.end) : svg;
     // A hand-drawn can may leave the QR code out; then its page shows none.
-    const qr = !soon && (!own || svg.includes('id="ingredients"')) ? findQr(svg, p.slug) : null;
+    const qr = soon ? null : art.tile;
+    const design = designOf(root, p);
+    const mark = printed(p.code, text, copy.label, soon, design);
     // Drawn again only when what it is made from has changed: the same text, colours and artwork give the same pictures.
-    const files = [['png', 'print'], ['thumb.png', 'thumb'], ...(soon ? [] : [['flat.webp', 'flat']])];
     const kept = before.labels?.[p.slug];
-    const upToDate = kept && kept.printed === mark && files.every(([name]) => fs.existsSync(at('content', 'labels', `${p.slug}.${name}`)));
-    let changed = false;
     let entry = kept;
-    if (!upToDate) {
-      const made = await draw(soon ? withoutBack(svg, p.slug) : svg);
-      for (const [name, key] of files) changed = put(at('content', 'labels', `${p.slug}.${name}`), made[key]) || changed;
-      entry = { paper: made.paper, ground: made.ground };
+    let changed = false;
+    if (!canIsCurrent(root, p.slug, kept, p.code, mark, soon)) {
+      const made = await draw(shown);
+      const pictures = { png: made.print, 'thumb.png': made.thumb, 'flat.webp': made.flat };
+      const files = {};
+      for (const name of filesOf(soon)) {
+        changed = put(at('content', 'labels', `${p.slug}.${name}`), pictures[name]) || changed;
+        files[name] = digest(pictures[name]);
+      }
+      entry = { paper: made.paper, ground: made.ground, files };
       if (!changed) stale.push(`content/labels/codes.json (${p.slug})`);
       // Its picture in the collection shows the old print: taken away until it is drawn again.
-      for (const name of [`${p.slug}.webp`, `${p.slug}.turn.webp`]) {
-        const picture = at('content', 'cans', name);
-        if (changed && !check && fs.existsSync(picture)) fs.rmSync(picture);
-      }
+      if (changed) for (const name of [`${p.slug}.webp`, `${p.slug}.turn.webp`]) if (fs.existsSync(at('content', 'cans', name))) removes.push(at('content', 'cans', name));
     }
     codes[p.slug] = {
       code: p.code,
@@ -226,75 +240,87 @@ export async function drawAll({ check = false, eject = [], log = console.log } =
       // Linear RGB, or null for a can that is bare metal under its print.
       ground: entry.ground,
       art: own ? sha(svg).slice(0, 16) : null,
+      // A short digest of each file, so one that was cut short or swapped is printed again.
+      files: entry.files,
     };
     log(`${p.code}  ${p.visibility === 'public' ? '      ' : 'draft '} ${p.slug.padEnd(22)} ${own ? 'content/wraps' : (p.can.layout ?? 'bigtype').padEnd(13)}${soon ? '  coming soon: no back' : ''}${changed ? '  (printed)' : ''}`);
   }
 
-  // The machine's own lettering: the lit sign and the plate.
-  const marquee = await render(marqueeSvg(site.marquee));
-  const plate = await render(plateSvg(site.plate, published));
+  // The machine's own lettering: the lit sign, the plate, and the words on its keys and shelves.
   const mark = machineMark(site, published);
-  const machineKept = before.machine === mark;
   const model = at('public', 'models', 'machine.glb');
   let glb = readGlb(model);
-  let wrote = false;
-  const fixed = machineKept ? [] : await Promise.all(Object.entries(fixedPictures()).map(async ([name, svg]) => [name, await render(svg)]));
-  for (const [name, picture] of [['Marquee', marquee], ['Serial', plate], ...fixed]) {
-    // Compared by what they were drawn from, not byte for byte: two computers may round a pixel differently.
-    if (machineKept) continue;
-    if (readImage(glb, name).equals(picture)) continue;
-    stale.push(`public/models/machine.glb (${name === 'Marquee' ? 'sign' : name === 'Serial' ? 'plate' : name})`);
-    if (!check) {
+  // Kept only if the pictures in the model are still the ones the record names.
+  const machineKept = before.machine === mark && before.plate?.sha256 === sha(readImage(glb, 'Serial')) && before.sign?.sha256 === sha(readImage(glb, 'Marquee'));
+  if (!machineKept) {
+    const pictures = [['Marquee', await render(marqueeSvg(site.marquee))], ['Serial', await render(plateSvg(site.plate, published))]];
+    for (const [name, svg] of Object.entries(fixedPictures())) pictures.push([name, await render(svg)]);
+    let redrawn = false;
+    for (const [name, picture] of pictures) {
+      if (readImage(glb, name).equals(picture)) continue;
+      stale.push(`public/models/machine.glb (${name === 'Marquee' ? 'sign' : name === 'Serial' ? 'plate' : name})`);
       glb = replaceImage(glb, name, picture);
-      wrote = true;
+      redrawn = true;
     }
+    if (redrawn) writes.push([model, glbBytes(glb)]);
+    else if (before.machine !== mark) stale.push('content/labels/codes.json (machine)');
   }
-  if (wrote) writeGlb(model, glb.json, glb.bin);
-  const inModel = readGlb(model);
-  const record = { machine: mark, plate: { count: published, sha256: sha(readImage(inModel, 'Serial')) }, sign: { sha256: sha(readImage(inModel, 'Marquee')) }, labels: codes };
-  if (check && !machineKept) stale.push('content/labels/codes.json (machine)');
-  if (!check || machineKept) put(at('content', 'labels', 'codes.json'), Buffer.from(JSON.stringify(record, null, 2) + '\n'));
+  const record = { machine: mark, plate: { count: published, sha256: sha(readImage(glb, 'Serial')) }, sign: { sha256: sha(readImage(glb, 'Marquee')) }, labels: codes };
 
   // Pictures of projects that are no longer in the list.
-  const known = new Set(coded.flatMap((p) => [`${p.slug}.png`, `${p.slug}.thumb.png`, ...(p.comingSoon ? [] : [`${p.slug}.flat.webp`])]).concat('codes.json'));
-  for (const name of fs.readdirSync(at('content', 'labels'))) {
-    if (known.has(name) || name.startsWith('.')) continue;
-    stale.push(`content/labels/${name} (not in the list)`);
-    if (!check) fs.rmSync(at('content', 'labels', name));
-  }
-  const pictures = at('content', 'cans');
-  if (fs.existsSync(pictures)) {
-    for (const name of fs.readdirSync(pictures)) {
-      if (name.startsWith('.') || coded.some((p) => name === `${p.slug}.webp` || name === `${p.slug}.turn.webp`)) continue;
-      stale.push(`content/cans/${name} (not in the list)`);
-      if (!check) fs.rmSync(path.join(pictures, name));
+  const known = new Set(coded.flatMap((p) => filesOf(!!p.comingSoon).map((name) => `${p.slug}.${name}`)).concat('codes.json'));
+  for (const [folder, keep] of [['labels', (name) => known.has(name)], ['cans', (name) => coded.some((p) => name === `${p.slug}.webp` || name === `${p.slug}.turn.webp`)]]) {
+    if (!fs.existsSync(at('content', folder))) continue;
+    for (const name of fs.readdirSync(at('content', folder))) {
+      if (name.startsWith('.') || keep(name)) continue;
+      stale.push(`content/${folder}/${name} (not in the list)`);
+      removes.push(at('content', folder, name));
     }
   }
-  log(`machine: "${site.marquee.name}" on the sign, ${countWord(published).toUpperCase()} WORKS on the plate`);
+  // The record goes last.
+  put(at('content', 'labels', 'codes.json'), Buffer.from(JSON.stringify(record, null, 2) + '\n'));
 
-  if (check && stale.length) {
-    console.error(`Out of date:\n  ${stale.join('\n  ')}\nRun: npm run cans`);
-    process.exit(1);
+  if (!check) {
+    fs.mkdirSync(at('content', 'labels'), { recursive: true });
+    for (const [file, data] of writes) {
+      const beside = `${file}.writing`;
+      fs.writeFileSync(beside, data);
+      fs.renameSync(beside, file);
+    }
+    for (const file of removes) fs.rmSync(file, { force: true });
   }
-  log(check ? 'Up to date.' : stale.length ? `Wrote ${stale.length} file${stale.length > 1 ? 's' : ''}.` : 'Nothing to print: everything is up to date.');
-  // The cans that have no picture for the collection (yet, or any more).
-  const unpictured = coded.map((p) => p.slug).filter((slug) => !fs.existsSync(at('content', 'cans', `${slug}.webp`)));
-  return { changed: stale.length > 0, unpictured };
+  log(`machine: "${site.marquee.name}" on the sign, "${plateWorks(site.plate, published).replace(/\s+/g, ' ')}" on the plate`);
+  if (!check) log(stale.length ? `Wrote ${writes.length} file${writes.length === 1 ? '' : 's'}${removes.length ? `, took away ${removes.length}` : ''}.` : 'Nothing to print: everything is up to date.');
+  // The cans that have no picture for the collection (yet, or any more): the still or the strip of it turning.
+  const gone = new Set(check ? [] : removes);
+  const has = (name) => fs.existsSync(at('content', 'cans', name)) && !gone.has(at('content', 'cans', name));
+  const unpictured = coded.map((p) => p.slug).filter((slug) => !has(`${slug}.webp`) || !has(`${slug}.turn.webp`));
+  return { stale, changed: stale.length > 0, unpictured };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const check = args.includes('--check');
   const eject = args.flatMap((a, i) => (args[i - 1] === '--eject' ? [a] : []));
+  const known = new Set(['--check', '--eject', '--no-pictures', ...eject]);
   let result;
   try {
+    const odd = args.filter((a) => !known.has(a));
+    if (odd.length) throw new Error(`Not understood: ${odd.join(' ')}. Use --check, --eject <slug> or --no-pictures.`);
+    if (args.includes('--eject') && !eject.length) throw new Error('--eject needs the slug of a project: npm run cans -- --eject night-bus');
     result = await drawAll({ check, eject });
   } catch (error) {
-    // A mistake in the content is told in plain words, without a stack trace.
-    console.error(`\n${error.name === 'ContentError' ? error.message : error.stack}\n`);
+    // A mistake in the content or the artwork is told in plain words, without a stack trace.
+    console.error(`\n${error.name === 'TypeError' || error.name === 'ReferenceError' ? error.stack : error.message}\n`);
     process.exit(1);
   }
-  if (!check && !args.includes('--no-pictures') && result.unpictured.length) {
+  if (check) {
+    if (result.stale.length) {
+      console.error(`Out of date:\n  ${result.stale.join('\n  ')}\nRun: npm run cans`);
+      process.exit(1);
+    }
+    console.log('Up to date.');
+  } else if (!args.includes('--no-pictures') && result.unpictured.length) {
     console.log(`Drawing the collection's picture of ${result.unpictured.length === 1 ? 'one can' : `${result.unpictured.length} cans`}...`);
     const { drawPictures } = await import('./prerender-cans.mjs');
     process.exit(await drawPictures({ only: result.unpictured, missingBrowserIsFine: true }));

@@ -31,10 +31,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assignCodes, countWord, printed } from './lib/codes.mjs';
-import { designOf, loadContent } from './lib/content.mjs';
+import { assignCodes, countWord } from './lib/codes.mjs';
+import { loadContent } from './lib/content.mjs';
+import { outOfDate, readRecord } from './lib/printed.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+/** The folder that holds content/. `loadRules` may be given another, for the tests. */
+let root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const content = (...p) => path.join(root, 'content', ...p);
 
 const escHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -71,9 +73,11 @@ function hasWords(hay, needle) {
   return false;
 }
 
-function loadRules() {
+export function loadRules(from = root) {
+  root = from;
   // Every entry is known by its slug here: that is what never changes.
   const loaded = loadContent(root);
+  const behind = outOfDate(root, loaded);
   const registry = assignCodes(loaded.registry).map((p) => ({ ...p, id: p.slug }));
   const copy = loaded.copy;
   const { projects: text, ...site } = copy;
@@ -86,7 +90,9 @@ function loadRules() {
   const siteText = { ...site, collection: { ...site.collection, groups: groups.filter(([key]) => published.some((p) => p.group === key)).map(([, g]) => g) } };
   // Of a project that is only announced, the name and the category and no more.
   const shown = (p) => (p.comingSoon ? [text[p.id].title, text[p.id].category] : strings(text[p.id]));
-  const allowed = [...strings(siteText), ...published.flatMap((p) => [p.slug, ...shown(p)])];
+  // A published project's links are in the build too (not those of one that is only announced).
+  const allowed = [...strings(siteText), ...published.flatMap((p) => [p.slug, ...shown(p), ...(p.comingSoon ? [] : [p.link, p.site].filter(Boolean))])];
+  const allowedLower = allowed.map((a) => a.toLowerCase());
   const soon = published.filter((p) => p.comingSoon);
   // The names of groups that hold only unpublished projects must not appear.
   const emptyGroups = groups.filter(([key]) => !published.some((p) => p.group === key)).map(([key, g]) => ({ key, label: g.label }));
@@ -97,6 +103,14 @@ function loadRules() {
   // of this file); it is looked for as written and in capitals.
   const add = (project, kind, value, { words = false } = {}) => {
     if (!value) return;
+    // The same words in something that is published are in the build by right: a draft
+    // made by copying a published project shares its question until it is rewritten.
+    // A sentence anywhere in it; a short value (a name, a word) only as the whole of one.
+    const lower = value.toLowerCase();
+    if (lower.length >= 16 ? allowedLower.some((a) => a.includes(lower)) : allowedLower.includes(lower)) {
+      notes.push(`${project.id}: its ${kind} is also in published text, so it is not searched for`);
+      return;
+    }
     const fold = /\s/.test(value) || !words;
     const forms = fold ? [value.toLowerCase()] : [...new Set([value, value.toUpperCase()])];
     for (const form of forms) for (const variant of spellings(form)) rules.push({ id: project.id, kind, value: fold ? variant.toLowerCase() : variant, words, fold });
@@ -105,7 +119,8 @@ function loadRules() {
   for (const p of withheld) {
     const t = text[p.id];
     if (!t) continue;
-    add(p, 'title', t.title, { words: true });
+    if (inPublished(t.title)) notes.push(`${p.id}: title "${t.title}" is also in published text, so it is not searched for`);
+    else add(p, 'title', t.title, { words: true });
     add(p, 'question', t.question);
     add(p, 'description', t.description);
     if (t.problem) {
@@ -114,16 +129,17 @@ function loadRules() {
     }
     for (const sentence of t.description.split(/(?<=[.!?])\s+/)) if (sentence.length >= 24) add(p, 'sentence', sentence);
     // The slug appears in ids and links; alone it can be an ordinary word.
-    for (const form of [`can-${p.slug}`, `project/${p.slug}`]) add(p, 'slug', form);
+    // Whole: the draft "bus" is not in "project/bus-stop".
+    for (const form of [`can-${p.slug}`, `project/${p.slug}`]) rules.push({ id: p.id, kind: 'slug', pattern: new RegExp(`${escRegex(form)}(?![a-z0-9-])`, 'i'), value: form });
     // As a value under a key called slug, however the key and the quotes are written.
     rules.push({ id: p.id, kind: 'slug', pattern: new RegExp(`["']?slug["']?\\s*[:=]\\s*["'\`]${escRegex(p.slug)}["'\`]`, 'i'), value: `slug: "${p.slug}"` });
-    if (p.slug.includes('-')) add(p, 'slug', p.slug, { words: true });
+    if (p.slug.includes('-')) rules.push({ id: p.id, kind: 'slug', pattern: new RegExp(`(?<![a-z0-9-])${escRegex(p.slug)}(?![a-z0-9-])`, 'i'), value: p.slug });
     // A slug of one word can be an ordinary word, so only where it stands as a whole quoted string.
     else for (const q of ['"', "'", '`']) rules.push({ id: p.id, kind: 'slug', value: `${q}${p.slug}${q}`, words: false, fold: false });
     if (p.link) add(p, 'link', p.link);
     if (p.site) add(p, 'site', p.site);
     // The label's ingredients, should an unpublished project ever be given some.
-    for (const fact of strings(t.facts ?? {})) if (fact.length >= 12 && !allowed.includes(fact)) add(p, 'label text', fact);
+    for (const fact of strings(t.facts ?? {})) if (fact.length >= 12) add(p, 'label text', fact);
     if (inPublished(t.category)) notes.push(`${p.id}: category "${t.category}" is also in published text, so it is not searched for`);
     else add(p, 'category', t.category, { words: true });
   }
@@ -138,8 +154,8 @@ function loadRules() {
     for (const [kind, whole] of [['sentence', t.description], ['problem sentence', t.problem]]) {
       for (const sentence of (whole ?? '').split(/(?<=[.!?])\s+/)) if (sentence.length >= 24) add(held, kind, sentence);
     }
-    for (const fact of strings(t.facts ?? {})) if (fact.length >= 12 && !allowed.includes(fact)) add(held, 'label text', fact);
-    add(held, 'page address', `project/${p.slug}`);
+    for (const fact of strings(t.facts ?? {})) if (fact.length >= 12) add(held, 'label text', fact);
+    rules.push({ id: held.id, kind: 'page address', pattern: new RegExp(`project/${escRegex(p.slug)}(?![a-z0-9-])`, 'i'), value: `project/${p.slug}` });
     if (p.link) add(held, 'link', p.link);
     if (p.site) add(held, 'site', p.site);
   }
@@ -175,11 +191,32 @@ function loadRules() {
     const mid = Math.floor(data.length / 6) * 3;
     pictures.push({ id: `${p.id} (coming soon)`, rel: `wraps/${p.slug}.svg`, hash: sha(data), inline: [data.subarray(0, 96), data.subarray(mid, mid + 96)].map((b) => b.toString('base64')) });
   }
-  return { published, withheld, soon, text, rules, pictures, notes, emptyGroups, labelStrings: site.label };
+  return { published, withheld, soon, text, rules, pictures, notes: [...new Set(notes)], emptyGroups, behind };
 }
 
-function check(dist, { rules, pictures, published, withheld, text, labelStrings }) {
+/** What `rules` find in the text of one file. */
+export function findText(data, rules) {
+  const found = [];
+  const body = data.toString('latin1');
+  const utf8 = data.toString('utf8');
+  const folded = { body: body.toLowerCase(), utf8: utf8.toLowerCase() };
+  for (const rule of rules) {
+    if (rule.pattern) {
+      if (rule.pattern.test(body)) found.push(`${rule.kind} of unpublished ${rule.id}: ${rule.value}`);
+      continue;
+    }
+    const from = rule.fold ? folded : { body, utf8 };
+    const hay = /[^\x00-\x7f]/.test(rule.value) ? from.utf8 : from.body;
+    const hit = rule.words ? hasWords(hay, rule.value) : hay.includes(rule.value);
+    if (hit) found.push(`${rule.kind} of unpublished ${rule.id}: "${rule.value.length > 60 ? rule.value.slice(0, 57) + '...' : rule.value}"`);
+  }
+  return found;
+}
+
+function check(dist, { rules, pictures, published, withheld, text, behind }) {
   const problems = [];
+  // The prints in content/ must be the ones the record names, made from the content as it is now.
+  if (behind.length) problems.push(`content/ is ahead of what was printed (${behind.join(', ')}). Run: npm run cans`);
   if (!fs.existsSync(path.join(dist, 'index.html'))) return [`${dist} has no index.html. Run the build first.`];
   const files = walk(dist);
   const hashes = new Map(pictures.map((p) => [p.hash, p]));
@@ -195,18 +232,7 @@ function check(dist, { rules, pictures, published, withheld, text, labelStrings 
 
     // Text, in every file: a model or an image can carry a name too.
     const body = data.toString('latin1');
-    const utf8 = data.toString('utf8');
-    const folded = { body: body.toLowerCase(), utf8: utf8.toLowerCase() };
-    for (const rule of rules) {
-      if (rule.pattern) {
-        if (rule.pattern.test(body)) problems.push(`${rel}: ${rule.kind} of unpublished ${rule.id}: ${rule.value}`);
-        continue;
-      }
-      const from = rule.fold ? folded : { body, utf8 };
-      const hay = /[^\x00-\x7f]/.test(rule.value) ? from.utf8 : from.body;
-      const hit = rule.words ? hasWords(hay, rule.value) : hay.includes(rule.value);
-      if (hit) problems.push(`${rel}: ${rule.kind} of unpublished ${rule.id}: "${rule.value.length > 60 ? rule.value.slice(0, 57) + '...' : rule.value}"`);
-    }
+    for (const found of findText(data, rules)) problems.push(`${rel}: ${found}`);
     // A picture inlined as a data URL.
     for (const p of pictures) if (p.inline.some((b) => body.includes(b))) problems.push(`${rel}: content/${p.rel} inlined (unpublished ${p.id})`);
   }
@@ -215,8 +241,7 @@ function check(dist, { rules, pictures, published, withheld, text, labelStrings 
   const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
   // Under the right code, with the label that was drawn for that code.
   const cards = [...html.matchAll(/<li class="card[^"]*" id="can-([a-z0-9-]+)" data-code="([A-Z]\d+)"/g)].map((m) => ({ slug: m[1], code: m[2] }));
-  const drawnFile = content('labels', 'codes.json');
-  const drawn = fs.existsSync(drawnFile) ? JSON.parse(fs.readFileSync(drawnFile, 'utf8')) : {};
+  const drawn = readRecord(root);
   for (const p of published) {
     const card = cards.find((c) => c.slug === p.slug);
     if (!card) problems.push(`index.html: published ${p.slug} has no card`);
@@ -232,7 +257,6 @@ function check(dist, { rules, pictures, published, withheld, text, labelStrings 
       if (fs.existsSync(path.join(dist, 'labels', `${p.slug}.flat.webp`))) problems.push(`labels/${p.slug}.flat.webp: flat print of ${p.slug}, which is only announced`);
       if (d?.qr) problems.push(`content/labels/codes.json: ${p.slug} is only announced and was drawn with its back panel. Run: npm run cans`);
     } else if (!html.includes(escHtml(text[p.slug].question))) problems.push(`index.html: published ${p.slug} is missing its question`);
-    if (!d || d.code !== p.code || d.printed !== printed(p.code, text[p.slug], labelStrings, soon, designOf(root, p))) problems.push(`content/labels/${p.slug}.png was made before the code or text of ${p.slug} last changed. Run: npm run cans`);
     for (const name of [`labels/${p.slug}.png`, `labels/${p.slug}.thumb.png`, ...(soon ? [] : [`labels/${p.slug}.flat.webp`])]) {
       const built = path.join(dist, ...name.split('/'));
       if (!fs.existsSync(built)) problems.push(`${name}: label of published ${p.slug} is missing`);
@@ -270,11 +294,18 @@ function selfTest(dist, rulesSet) {
     return false;
   }
   const { withheld, text } = rulesSet;
-  const victim = withheld.find((p) => fs.existsSync(content('labels', `${p.slug}.png`)));
+  // The draft whose pieces are planted: one with words of its own, if there is one (a draft
+  // copied from a published project shares its text, and that text is in the build by right).
+  const searched = (p, kind) => rulesSet.rules.some((rule) => rule.id === p.id && rule.kind === kind);
+  const printedDrafts = withheld.filter((p) => fs.existsSync(content('labels', `${p.slug}.png`)));
+  const victim = printedDrafts.find((p) => searched(p, 'description') && searched(p, 'question')) ?? printedDrafts[0];
   if (!victim) {
-    console.log('Self-test: every project is published, so there is nothing to leak.');
-    return true;
+    console.log('Self-test SKIPPED: it plants pieces of a draft, and content/projects.json has no project marked "draft": true. Add one and run it again.');
+    return null;
   }
+  let skipped = 0;
+  /** A case is planted only when the content has what it needs; otherwise it is counted as skipped. */
+  const when = (have, name, plant) => (have ? [[name, plant]] : (skipped++, console.log(`  skipped ${name}`), []));
   const t = text[victim.id];
   const anyJs = (d) => walk(d).find((f) => f.endsWith('.js'));
   const page = (d) => path.join(d, 'index.html');
@@ -299,14 +330,14 @@ function selfTest(dist, rulesSet) {
     dodges.push(['a one-word slug in a list', (d) => fs.appendFileSync(anyJs(d), `\nconst w=['${single.slug}'];`)]);
   }
   const cases = [
-    ['title in a script', (d) => fs.appendFileSync(anyJs(d), `\n/* ${t.title} */`)],
-    ['question in index.html, HTML-escaped', (d) => fs.appendFileSync(path.join(d, 'index.html'), `<p>${escHtml(t.question)}</p>`)],
-    ['description as JSON in a script', (d) => fs.appendFileSync(anyJs(d), `\nconst x=${JSON.stringify({ description: t.description })};`)],
-    ['one sentence of the description', (d) => fs.appendFileSync(path.join(d, 'index.html'), `<!-- ${t.description.split(/(?<=[.!?])\s+/)[0]} -->`)],
+    ...when(searched(victim, 'title'), 'title in a script', (d) => fs.appendFileSync(anyJs(d), `\n/* ${t.title} */`)),
+    ...when(searched(victim, 'question'), 'question in index.html, HTML-escaped', (d) => fs.appendFileSync(path.join(d, 'index.html'), `<p>${escHtml(t.question)}</p>`)),
+    ...when(searched(victim, 'description'), 'description as JSON in a script', (d) => fs.appendFileSync(anyJs(d), `\nconst x=${JSON.stringify({ description: t.description })};`)),
+    ...when(searched(victim, 'description'), 'one sentence of the description', (d) => fs.appendFileSync(path.join(d, 'index.html'), `<!-- ${t.description.split(/(?<=[.!?])\s+/)[0]} -->`)),
     ['card id and link', (d) => fs.appendFileSync(path.join(d, 'index.html'), `<a href="#/project/${victim.slug}">x</a>`)],
     ['label artwork under its own name', (d) => (fs.mkdirSync(path.join(d, 'labels'), { recursive: true }), fs.copyFileSync(content('labels', `${victim.slug}.png`), path.join(d, 'labels', `${victim.slug}.png`)))],
     ['label artwork renamed', (d) => fs.copyFileSync(content('labels', `${victim.slug}.thumb.png`), path.join(d, 'assets-renamed.png'))],
-    ['the flat print renamed', (d) => fs.copyFileSync(content('labels', `${victim.slug}.flat.webp`), path.join(d, 'flat-renamed.webp'))],
+    ...when(fs.existsSync(content('labels', `${victim.slug}.flat.webp`)), 'the flat print renamed', (d) => fs.copyFileSync(content('labels', `${victim.slug}.flat.webp`), path.join(d, 'flat-renamed.webp'))),
     ['label artwork inlined from the middle of the file', (d) => {
       const data = fs.readFileSync(content('labels', `${victim.slug}.png`));
       const mid = Math.floor(data.length / 6) * 3;
@@ -314,10 +345,10 @@ function selfTest(dist, rulesSet) {
     }],
     ['a published project under another code', (d) => fs.writeFileSync(path.join(d, 'index.html'), fs.readFileSync(path.join(d, 'index.html'), 'utf8').replace(/data-code="A1"/, 'data-code="D5"'))],
     ['the model with another plate', (d) => { const f = path.join(d, 'models', 'machine.glb'); const b = fs.readFileSync(f); const at = b.indexOf(Buffer.from('IDAT'), b.lastIndexOf(Buffer.from([0x89, 0x50, 0x4e, 0x47]))); b[at + 40] ^= 0xff; fs.writeFileSync(f, b); }],
-    ['a published label replaced by another', (d) => {
+    ...when(rulesSet.published.length >= 2, 'a published label replaced by another', (d) => {
       const [a, b] = rulesSet.published;
       fs.copyFileSync(content('labels', `${b.slug}.png`), path.join(d, 'labels', `${a.slug}.png`));
-    }],
+    }),
     ['label artwork inlined as a data URL', (d) => fs.appendFileSync(path.join(d, 'index.html'), `<img src="data:image/png;base64,${fs.readFileSync(content('labels', `${victim.slug}.thumb.png`)).toString('base64')}">`)],
   ];
   if (fs.existsSync(content('cans', `${victim.slug}.webp`))) {
@@ -336,7 +367,7 @@ function selfTest(dist, rulesSet) {
     const fact = strings(h.facts ?? {}).find((f) => f.length >= 12);
     if (fact) cases.push(['an ingredient of an announced project', (d) => fs.appendFileSync(page(d), `<dd>${escHtml(fact)}</dd>`)]);
     cases.push(['a link to the page of an announced project', (d) => fs.appendFileSync(page(d), `<a href="#/project/${held.slug}">x</a>`)]);
-    cases.push(['a flat print of an announced project', (d) => fs.copyFileSync(content('labels', `${first.slug}.flat.webp`), path.join(d, 'labels', `${held.slug}.flat.webp`))]);
+    cases.push(...when(!!first, 'a flat print of an announced project', (d) => fs.copyFileSync(content('labels', `${first.slug}.flat.webp`), path.join(d, 'labels', `${held.slug}.flat.webp`))));
     cases.push(['a link in the card of an announced project', (d) => fs.writeFileSync(page(d), fs.readFileSync(page(d), 'utf8').replace(new RegExp(`(id="can-${held.slug}"[\\s\\S]*?<h4 class="card-title">)`), '$1<a href="#x">x</a>'))]);
     if (fs.existsSync(content('wraps', `${held.slug}.svg`))) cases.push(['the artwork (SVG) of an announced project', (d) => fs.copyFileSync(content('wraps', `${held.slug}.svg`), path.join(d, 'soon.svg'))]);
   }
@@ -356,9 +387,13 @@ function selfTest(dist, rulesSet) {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   }
+  if (skipped) console.log(`  ${skipped} case${skipped === 1 ? '' : 's'} skipped: the content has nothing to plant for ${skipped === 1 ? 'it' : 'them'}.`);
   return ok;
 }
 
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+
+function main() {
 const args = process.argv.slice(2);
 const self = args.includes('--self-test');
 const dist = path.resolve(root, args.find((a) => !a.startsWith('--')) ?? 'dist');
@@ -367,8 +402,8 @@ const rulesSet = loadRules();
 if (self) {
   console.log(`check-dist self-test, planting leaks of ${rulesSet.withheld.length ? 'an unpublished project' : 'nothing'} into copies of ${path.relative(root, dist) || dist}:`);
   const ok = selfTest(dist, rulesSet);
-  console.log(ok ? 'Self-test passed: every planted leak was caught.' : 'Self-test FAILED.');
-  process.exit(ok ? 0 : 1);
+  if (ok !== null) console.log(ok ? 'Self-test passed: every planted leak was caught.' : 'Self-test FAILED.');
+  process.exit(ok === false ? 1 : 0);
 }
 
 const problems = check(dist, rulesSet);
@@ -381,3 +416,4 @@ if (problems.length) {
 console.log(
   `check-dist: ${walk(dist).length} files, ${rulesSet.published.length} published projects present, nothing from the ${rulesSet.withheld.length} unpublished ones${rulesSet.soon.length ? `, ${rulesSet.soon.length} only announced` : ''} (${rulesSet.rules.length} text patterns, ${rulesSet.pictures.length} pictures).`,
 );
+}

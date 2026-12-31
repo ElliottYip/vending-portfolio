@@ -38,7 +38,8 @@ export function readGlb(file) {
   return { json, bin: b.subarray(binStart, binStart + binLen) };
 }
 
-export function writeGlb(file, json, bin) {
+/** A model as the bytes of a .glb file. */
+export function glbBytes({ json, bin }) {
   let j = Buffer.from(JSON.stringify(json), 'utf8');
   if (j.length % 4) j = Buffer.concat([j, Buffer.alloc(4 - (j.length % 4), 0x20)]);
   const header = Buffer.alloc(12);
@@ -51,8 +52,12 @@ export function writeGlb(file, json, bin) {
   const bh = Buffer.alloc(8);
   bh.writeUInt32LE(bin.length, 0);
   bh.writeUInt32LE(0x004e4942, 4);
+  return Buffer.concat([header, jh, j, bh, bin]);
+}
+
+export function writeGlb(file, json, bin) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, Buffer.concat([header, jh, j, bh, bin]));
+  fs.writeFileSync(file, glbBytes({ json, bin }));
 }
 
 /**

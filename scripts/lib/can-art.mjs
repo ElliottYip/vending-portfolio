@@ -743,11 +743,22 @@ export const LAYOUTS = {
 
 // ---- the back of the can ----
 
+/**
+ * The QR code for `url`. The address is plain ASCII by the time it gets here
+ * (scripts/lib/content.mjs writes any other letters as %XX and xn--), so it is
+ * stored byte for byte and every phone reads it the same way.
+ */
+export function qrCode(url) {
+  if (/[^\x21-\x7e]/.test(url)) throw new Error(`The address for the QR code must be plain ASCII by now: ${url}`);
+  const code = qrcode(0, 'M');
+  code.addData(url, 'Byte');
+  code.make();
+  return code;
+}
+
 /** The QR code for `url` as one path, `size` across, its top left corner at x, y. */
 function qrPath(url, x, y, size) {
-  const code = qrcode(0, 'M');
-  code.addData(url);
-  code.make();
+  const code = qrCode(url);
   const count = code.getModuleCount();
   const cell = size / count;
   let d = '';
@@ -820,7 +831,8 @@ function backPanel({ title, question, facts, strings, qr, paper, ink }) {
   const tileY = bar + 7 + 24;
   const margin = 26;
   return (
-    `<g id="ingredients" transform="translate(${n(BX - wide / 2)} ${n(top)})">` +
+    // data-qr: the address the code below was made for. In a file saved with --eject the printer compares it with content/site.json.
+    `<g id="ingredients" data-qr="${qr.url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" transform="translate(${n(BX - wide / 2)} ${n(top)})">` +
     `<rect x="0" y="0" width="${wide}" height="${n(tall)}" rx="24" fill="${paper}"/>` +
     made.out +
     rect(pad, bar, inner, 7, ink) +

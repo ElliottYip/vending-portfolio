@@ -9,3 +9,4 @@ First public release.
 - `npm run cans`: eleven can layouts, eleven open fonts, your own SVG if you prefer, and a QR code from your link.
 - Twelve sample projects.
 - Guides for content, cans, deployment and asset sources.
+- Tests (`npm test`) for the content checker, the can printer and the page template.

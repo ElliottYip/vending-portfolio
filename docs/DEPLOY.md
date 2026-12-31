@@ -11,7 +11,7 @@ Before you deploy, commit what `npm run cans` wrote (`content/labels/`, `content
 3. It recognises Vite. Check the settings and deploy:
    - Build command: `npm run build`
    - Output directory: `dist`
-   - Node.js version (Project Settings → General): 22 or newer
+   - Node.js version (Project Settings → General): 22 or newer (the build needs 22.12 at least)
 
 ## Netlify
 
@@ -43,10 +43,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Nothing but reading the code, unless a job below asks for more.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -57,6 +56,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -69,6 +70,10 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # Only this job, which runs none of the repository's code, may publish.
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -80,6 +85,8 @@ jobs:
 The site then lives at `https://<you>.github.io/<repository>/`. No base path needs setting.
 
 ## Any web server
+
+You need Node.js 22.12 or newer.
 
 ```sh
 npm ci
