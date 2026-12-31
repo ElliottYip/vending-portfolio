@@ -6,3 +6,4 @@ dist/
 .env*
 .review/
 .scratch/
+test/.tmp/

@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { Plugin } from 'vite';
 import { assignCodes } from '../scripts/lib/codes.mjs';
 import { loadContent } from '../scripts/lib/content.mjs';
-import { outOfDate, readRecord } from '../scripts/lib/printed.mjs';
+import { outOfDate, pictureIsCurrent, readRecord } from '../scripts/lib/printed.mjs';
 import { esc, fillTemplate, withCount } from '../scripts/lib/template.mjs';
 import { FLAT, THUMB } from '../scripts/lib/wrap.mjs';
 
@@ -83,7 +83,7 @@ export function contentPlugin(options: { includeUnpublished: boolean }): Plugin 
     // The cans are printed by `npm run cans`, which records what it printed
     // them from and what it wrote; content that has moved on since, or a file
     // that is not the one it wrote, must not be built.
-    type Drawn = { code: string; printed: string; qr: { x: number; y: number; width: number; height: number } | null; paper: [number, number, number]; ground?: [number, number, number] | null };
+    type Drawn = { code: string; printed: string; qr: { x: number; y: number; width: number; height: number } | null; paper: [number, number, number]; ground?: [number, number, number] | null; files?: Record<string, string>; pictured?: string };
     const stale = outOfDate(root, loaded);
     if (stale.length) {
       const error = new Error(`content/ has changed since the cans were last printed (${stale.length > 3 ? `${stale.slice(0, 3).join(', ')} and ${stale.length - 3} more` : stale.join(', ')}).\n\n  Run: npm run cans\n`);
@@ -98,7 +98,8 @@ export function contentPlugin(options: { includeUnpublished: boolean }): Plugin 
       .map((p) => {
         const text = all[p.slug];
         const soon = !!p.comingSoon;
-        const hasRender = fs.existsSync(dir('cans', `${p.slug}.webp`));
+        // A picture drawn from another print than the can has now is not shown: the flat print is, until it is drawn again.
+        const hasRender = pictureIsCurrent(drawnFor(p.slug)) && fs.existsSync(dir('cans', `${p.slug}.webp`));
         const hasTurn = hasRender && fs.existsSync(dir('cans', `${p.slug}.turn.webp`));
         return {
           /** Shelf code, as printed on the label: A1. Follows the published list. */

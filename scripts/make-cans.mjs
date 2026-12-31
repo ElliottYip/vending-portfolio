@@ -49,7 +49,7 @@ import { assignCodes, machineMark, printed } from './lib/codes.mjs';
 import { artOf, designOf, loadContent } from './lib/content.mjs';
 import { fixedPictures, marqueeSvg, plateSvg, plateWorks } from './lib/machine-art.mjs';
 import { glbBytes, readGlb, readImage, replaceImage } from './lib/pack-glb.mjs';
-import { canIsCurrent, digest, filesOf, readRecord } from './lib/printed.mjs';
+import { canIsCurrent, digest, filesOf, pictureIsCurrent, readRecord } from './lib/printed.mjs';
 import { readArt } from './lib/svg.mjs';
 import { BAND, FLAT, PRINT, SILVER_INK, THUMB, WRAP } from './lib/wrap.mjs';
 
@@ -146,9 +146,10 @@ const unix = (text) => text.replace(/\r\n?/g, '\n');
  * Draws every can, the machine's sign and its plate.
  *
  * Nothing is written until everything has been drawn: a mistake in the fifth
- * can leaves the first four as they were. Then each file is written beside
- * its place and moved in, and the record (codes.json) goes last, so a run that
- * is cut short is seen as such by the next one and by the build.
+ * can leaves the first four as they were (only --eject saves its file before
+ * that). Then the pictures that no longer hold are taken away, each file is
+ * written beside its place and moved in, and the record (codes.json) goes last,
+ * so a run that is cut short is seen as such by the next one and by the build.
  *
  *   root    the folder that holds content/ and public/ (this repository)
  *   check   write nothing; `stale` in the result lists what is out of date
@@ -227,8 +228,16 @@ export async function drawAll({ root = repo, check = false, eject = [], log = co
       }
       entry = { paper: made.paper, ground: made.ground, files };
       if (!changed) stale.push(`content/labels/codes.json (${p.slug})`);
-      // Its picture in the collection shows the old print: taken away until it is drawn again.
-      if (changed) for (const name of [`${p.slug}.webp`, `${p.slug}.turn.webp`]) if (fs.existsSync(at('content', 'cans', name))) removes.push(at('content', 'cans', name));
+    }
+    // Its pictures in the collection, if they show another print (this run's change, or one that
+    // an earlier run was cut short in the middle of): taken away until they are drawn again.
+    const pictured = pictureIsCurrent({ pictured: kept?.pictured, files: entry.files });
+    if (!pictured) {
+      for (const name of [`${p.slug}.webp`, `${p.slug}.turn.webp`]) {
+        if (!fs.existsSync(at('content', 'cans', name))) continue;
+        stale.push(`content/cans/${name} (shows another print)`);
+        removes.push(at('content', 'cans', name));
+      }
     }
     codes[p.slug] = {
       code: p.code,
@@ -242,6 +251,8 @@ export async function drawAll({ root = repo, check = false, eject = [], log = co
       art: own ? sha(svg).slice(0, 16) : null,
       // A short digest of each file, so one that was cut short or swapped is printed again.
       files: entry.files,
+      // The print its pictures in content/cans were drawn from (scripts/prerender-cans.mjs writes it).
+      ...(pictured ? { pictured: kept.pictured } : {}),
     };
     log(`${p.code}  ${p.visibility === 'public' ? '      ' : 'draft '} ${p.slug.padEnd(22)} ${own ? 'content/wraps' : (p.can.layout ?? 'bigtype').padEnd(13)}${soon ? '  coming soon: no back' : ''}${changed ? '  (printed)' : ''}`);
   }
@@ -282,12 +293,14 @@ export async function drawAll({ root = repo, check = false, eject = [], log = co
 
   if (!check) {
     fs.mkdirSync(at('content', 'labels'), { recursive: true });
+    // Taking away comes first: an old picture of a can must be gone before its print is replaced.
+    // One that cannot be taken away stops the run here, with every print still as it was.
+    for (const file of removes) fs.rmSync(file, { force: true });
     for (const [file, data] of writes) {
       const beside = `${file}.writing`;
       fs.writeFileSync(beside, data);
       fs.renameSync(beside, file);
     }
-    for (const file of removes) fs.rmSync(file, { force: true });
   }
   log(`machine: "${site.marquee.name}" on the sign, "${plateWorks(site.plate, published).replace(/\s+/g, ' ')}" on the plate`);
   if (!check) log(stale.length ? `Wrote ${writes.length} file${writes.length === 1 ? '' : 's'}${removes.length ? `, took away ${removes.length}` : ''}.` : 'Nothing to print: everything is up to date.');

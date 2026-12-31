@@ -50,6 +50,25 @@ export function canIsCurrent(root, slug, kept, code, mark, soon) {
 }
 
 /**
+ * True if the can's pictures for the collection (content/cans) were drawn from the print it
+ * has now. The record names the print they show; pictures left from another print, by a run
+ * that was cut short or a file put back by hand, are not shown and are drawn again.
+ */
+export const pictureIsCurrent = (entry) => !!entry?.pictured && entry.pictured === entry.files?.png;
+
+/** Notes in the record that these cans' pictures were drawn from the prints as they are now. */
+export function markPictured(root, slugs) {
+  const file = path.join(root, 'content', 'labels', 'codes.json');
+  const record = readRecord(root);
+  for (const slug of slugs) {
+    const print = digestOf(path.join(root, 'content', 'labels', `${slug}.png`));
+    if (record.labels?.[slug] && print) record.labels[slug].pictured = print;
+  }
+  fs.writeFileSync(`${file}.writing`, JSON.stringify(record, null, 2) + '\n');
+  fs.renameSync(`${file}.writing`, file);
+}
+
+/**
  * What is out of date, in words, for the content already loaded (`loaded` is
  * what `loadContent(root)` gave). An empty list: build away.
  */

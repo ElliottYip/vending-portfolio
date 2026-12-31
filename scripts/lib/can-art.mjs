@@ -836,7 +836,7 @@ function backPanel({ title, question, facts, strings, qr, paper, ink }) {
     `<rect x="0" y="0" width="${wide}" height="${n(tall)}" rx="24" fill="${paper}"/>` +
     made.out +
     rect(pad, bar, inner, 7, ink) +
-    `<rect x="${n(tileX)}" y="${n(tileY)}" width="${tile}" height="${tile}" fill="#fff"/>` +
+    `<rect id="qr-tile" x="${n(tileX)}" y="${n(tileY)}" width="${tile}" height="${tile}" fill="#fff"/>` +
     `<path d="${qrPath(qr.url, tileX + margin, tileY + margin, tile - margin * 2)}" fill="#111111"/>` +
     text('bold', qr.caption, { x: wide / 2, y: tileY + tile + 46, size: fit('bold', qr.caption, inner, 28), fill: ink }) +
     '</g>'

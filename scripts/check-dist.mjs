@@ -93,6 +93,8 @@ export function loadRules(from = root) {
   // A published project's links are in the build too (not those of one that is only announced).
   const allowed = [...strings(siteText), ...published.flatMap((p) => [p.slug, ...shown(p), ...(p.comingSoon ? [] : [p.link, p.site].filter(Boolean))])];
   const allowedLower = allowed.map((a) => a.toLowerCase());
+  /** Bare words a correct build has: the above, and the keys of the groups it shows. */
+  const shared = new Set([...allowedLower, ...groups.map(([key]) => key).filter((key) => published.some((p) => p.group === key))]);
   const soon = published.filter((p) => p.comingSoon);
   // The names of groups that hold only unpublished projects must not appear.
   const emptyGroups = groups.filter(([key]) => !published.some((p) => p.group === key)).map(([key, g]) => ({ key, label: g.label }));
@@ -128,12 +130,19 @@ export function loadRules(from = root) {
       for (const sentence of t.problem.split(/(?<=[.!?])\s+/)) if (sentence.length >= 24) add(p, 'problem sentence', sentence);
     }
     for (const sentence of t.description.split(/(?<=[.!?])\s+/)) if (sentence.length >= 24) add(p, 'sentence', sentence);
+    // A slug that is also the key of a group the build shows, or other published text, is in
+    // the build by right as a bare word (data-group="apps"); it is looked for only where it can
+    // mean this project: a card's id, a page's address, a value under a key called slug.
+    const bare = !shared.has(p.slug);
+    if (!bare) notes.push(`${p.id}: its slug is also a word of the published site, so it is searched for only in ids, addresses and "slug" fields`);
     // The slug appears in ids and links; alone it can be an ordinary word.
     // Whole: the draft "bus" is not in "project/bus-stop".
     for (const form of [`can-${p.slug}`, `project/${p.slug}`]) rules.push({ id: p.id, kind: 'slug', pattern: new RegExp(`${escRegex(form)}(?![a-z0-9-])`, 'i'), value: form });
     // As a value under a key called slug, however the key and the quotes are written.
     rules.push({ id: p.id, kind: 'slug', pattern: new RegExp(`["']?slug["']?\\s*[:=]\\s*["'\`]${escRegex(p.slug)}["'\`]`, 'i'), value: `slug: "${p.slug}"` });
-    if (p.slug.includes('-')) rules.push({ id: p.id, kind: 'slug', pattern: new RegExp(`(?<![a-z0-9-])${escRegex(p.slug)}(?![a-z0-9-])`, 'i'), value: p.slug });
+    if (!bare) {
+      // Nothing more.
+    } else if (p.slug.includes('-')) rules.push({ id: p.id, kind: 'slug', pattern: new RegExp(`(?<![a-z0-9-])${escRegex(p.slug)}(?![a-z0-9-])`, 'i'), value: p.slug });
     // A slug of one word can be an ordinary word, so only where it stands as a whole quoted string.
     else for (const q of ['"', "'", '`']) rules.push({ id: p.id, kind: 'slug', value: `${q}${p.slug}${q}`, words: false, fold: false });
     if (p.link) add(p, 'link', p.link);
@@ -164,6 +173,10 @@ export function loadRules(from = root) {
 
   // Pictures: label artwork and can renders of withheld projects.
   const pictures = [];
+  // A picture that is, to the byte, one a published project ships is in the build by right
+  // (a draft just copied from that project): its bytes are not searched for, only its name.
+  const publicFiles = published.flatMap((p) => [...[`${p.slug}.png`, `${p.slug}.thumb.png`, ...(p.comingSoon ? [] : [`${p.slug}.flat.webp`])].map((name) => content('labels', name)), content('cans', `${p.slug}.webp`), content('cans', `${p.slug}.turn.webp`)]);
+  const publicHashes = new Set(publicFiles.filter((file) => fs.existsSync(file)).map((file) => sha(fs.readFileSync(file))));
   for (const p of withheld) {
     for (const [dir, names] of [
       ['labels', [`${p.slug}.png`, `${p.slug}.thumb.png`, `${p.slug}.flat.webp`]],
@@ -174,6 +187,11 @@ export function loadRules(from = root) {
         const file = content(dir, name);
         if (!fs.existsSync(file)) continue;
         const data = fs.readFileSync(file);
+        if (publicHashes.has(sha(data))) {
+          notes.push(`${p.id}: content/${dir}/${name} is the same picture as a published project's, so only its name is searched for`);
+          pictures.push({ id: p.id, rel: `${dir}/${name}`, hash: null, inline: [] });
+          continue;
+        }
         // Two stretches of the file as base64, for a copy inlined as a data URL:
         // the start, and one from the middle, where no two pictures are alike.
         // Both begin on a multiple of three bytes, so the base64 lines up.
@@ -219,7 +237,7 @@ function check(dist, { rules, pictures, published, withheld, text, behind }) {
   if (behind.length) problems.push(`content/ is ahead of what was printed (${behind.join(', ')}). Run: npm run cans`);
   if (!fs.existsSync(path.join(dist, 'index.html'))) return [`${dist} has no index.html. Run the build first.`];
   const files = walk(dist);
-  const hashes = new Map(pictures.map((p) => [p.hash, p]));
+  const hashes = new Map(pictures.filter((p) => p.hash).map((p) => [p.hash, p]));
 
   for (const file of files) {
     const rel = path.relative(dist, file).split(path.sep).join('/');
@@ -298,7 +316,9 @@ function selfTest(dist, rulesSet) {
   // copied from a published project shares its text, and that text is in the build by right).
   const searched = (p, kind) => rulesSet.rules.some((rule) => rule.id === p.id && rule.kind === kind);
   const printedDrafts = withheld.filter((p) => fs.existsSync(content('labels', `${p.slug}.png`)));
-  const victim = printedDrafts.find((p) => searched(p, 'description') && searched(p, 'question')) ?? printedDrafts[0];
+  // A picture of the draft's own: one that is not, to the byte, a published project's.
+  const ownPicture = (p, rel) => rulesSet.pictures.some((x) => x.id === p.id && x.rel === rel && x.hash);
+  const victim = printedDrafts.find((p) => searched(p, 'description') && searched(p, 'question') && ownPicture(p, `labels/${p.slug}.png`)) ?? printedDrafts[0];
   if (!victim) {
     console.log('Self-test SKIPPED: it plants pieces of a draft, and content/projects.json has no project marked "draft": true. Add one and run it again.');
     return null;
@@ -311,7 +331,7 @@ function selfTest(dist, rulesSet) {
   const page = (d) => path.join(d, 'index.html');
   // Ways round an exact comparison: other capitals, escapes, a key written differently.
   const several = withheld.map((p) => text[p.id]).find((x) => /\s/.test(x.title));
-  const single = withheld.find((p) => !p.slug.includes('-'));
+  const single = withheld.find((p) => !p.slug.includes('-') && rulesSet.rules.some((rule) => rule.id === p.id && rule.value === `"${p.slug}"`));
   const oneWord = withheld.map((p) => text[p.id]).find((x) => !/\s/.test(x.title));
   const accented = withheld.flatMap((p) => [text[p.id].description, text[p.id].problem, text[p.id].question]).find((s) => s && /[^\x00-\x7f]/.test(s));
   const dodges = [];
@@ -336,22 +356,22 @@ function selfTest(dist, rulesSet) {
     ...when(searched(victim, 'description'), 'one sentence of the description', (d) => fs.appendFileSync(path.join(d, 'index.html'), `<!-- ${t.description.split(/(?<=[.!?])\s+/)[0]} -->`)),
     ['card id and link', (d) => fs.appendFileSync(path.join(d, 'index.html'), `<a href="#/project/${victim.slug}">x</a>`)],
     ['label artwork under its own name', (d) => (fs.mkdirSync(path.join(d, 'labels'), { recursive: true }), fs.copyFileSync(content('labels', `${victim.slug}.png`), path.join(d, 'labels', `${victim.slug}.png`)))],
-    ['label artwork renamed', (d) => fs.copyFileSync(content('labels', `${victim.slug}.thumb.png`), path.join(d, 'assets-renamed.png'))],
-    ...when(fs.existsSync(content('labels', `${victim.slug}.flat.webp`)), 'the flat print renamed', (d) => fs.copyFileSync(content('labels', `${victim.slug}.flat.webp`), path.join(d, 'flat-renamed.webp'))),
-    ['label artwork inlined from the middle of the file', (d) => {
+    ...when(ownPicture(victim, `labels/${victim.slug}.thumb.png`), 'label artwork renamed', (d) => fs.copyFileSync(content('labels', `${victim.slug}.thumb.png`), path.join(d, 'assets-renamed.png'))),
+    ...when(ownPicture(victim, `labels/${victim.slug}.flat.webp`), 'the flat print renamed', (d) => fs.copyFileSync(content('labels', `${victim.slug}.flat.webp`), path.join(d, 'flat-renamed.webp'))),
+    ...when(ownPicture(victim, `labels/${victim.slug}.png`), 'label artwork inlined from the middle of the file', (d) => {
       const data = fs.readFileSync(content('labels', `${victim.slug}.png`));
       const mid = Math.floor(data.length / 6) * 3;
       fs.appendFileSync(path.join(d, 'index.html'), `<!-- ${data.subarray(mid - 300, mid + 300).toString('base64')} -->`);
-    }],
+    }),
     ['a published project under another code', (d) => fs.writeFileSync(path.join(d, 'index.html'), fs.readFileSync(path.join(d, 'index.html'), 'utf8').replace(/data-code="A1"/, 'data-code="D5"'))],
     ['the model with another plate', (d) => { const f = path.join(d, 'models', 'machine.glb'); const b = fs.readFileSync(f); const at = b.indexOf(Buffer.from('IDAT'), b.lastIndexOf(Buffer.from([0x89, 0x50, 0x4e, 0x47]))); b[at + 40] ^= 0xff; fs.writeFileSync(f, b); }],
     ...when(rulesSet.published.length >= 2, 'a published label replaced by another', (d) => {
       const [a, b] = rulesSet.published;
       fs.copyFileSync(content('labels', `${b.slug}.png`), path.join(d, 'labels', `${a.slug}.png`));
     }),
-    ['label artwork inlined as a data URL', (d) => fs.appendFileSync(path.join(d, 'index.html'), `<img src="data:image/png;base64,${fs.readFileSync(content('labels', `${victim.slug}.thumb.png`)).toString('base64')}">`)],
+    ...when(ownPicture(victim, `labels/${victim.slug}.thumb.png`), 'label artwork inlined as a data URL', (d) => fs.appendFileSync(path.join(d, 'index.html'), `<img src="data:image/png;base64,${fs.readFileSync(content('labels', `${victim.slug}.thumb.png`)).toString('base64')}">`)),
   ];
-  if (fs.existsSync(content('cans', `${victim.slug}.webp`))) {
+  if (ownPicture(victim, `cans/${victim.slug}.webp`) && ownPicture(victim, `cans/${victim.slug}.turn.webp`)) {
     cases.push(['can picture renamed', (d) => fs.copyFileSync(content('cans', `${victim.slug}.webp`), path.join(d, 'x.webp'))]);
     cases.push(['turning strip under its own name', (d) => (fs.mkdirSync(path.join(d, 'cans'), { recursive: true }), fs.copyFileSync(content('cans', `${victim.slug}.turn.webp`), path.join(d, 'cans', `${victim.slug}.turn.webp`)))]);
   }

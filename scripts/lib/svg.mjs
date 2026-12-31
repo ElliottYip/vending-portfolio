@@ -2,8 +2,8 @@
 // program happens to write them: attributes in any order, either kind of
 // quote, any spacing. Just enough for what the printer needs to know:
 //   - is everything in the file itself (no text, no pictures, no links out)?
-//   - where is the back panel (the group with id="ingredients"), and the white
-//     tile of its QR code?
+//   - where is the back panel (the group with id="ingredients"), and the tile
+//     of its QR code (the rectangle with id="qr-tile")?
 // It is not a full XML parser, and does not need to be: what it cannot make
 // sense of it refuses, with a message, rather than guessing.
 import { BAND, WRAP } from './wrap.mjs';
@@ -37,9 +37,11 @@ export function tags(svg) {
 /** The numbers of a `translate(...)`, or null for any other transform. No transform at all is [0, 0]. */
 function translation(value) {
   if (value === undefined || value.trim() === '') return [0, 0];
-  const m = /^\s*translate\(\s*(-?[\d.]+(?:e-?\d+)?)(?:[\s,]+(-?[\d.]+(?:e-?\d+)?))?\s*\)\s*$/i.exec(value);
+  const number = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[-+]?\\d+)?';
+  const m = new RegExp(`^\\s*translate\\(\\s*(${number})(?:(?:\\s*,\\s*|\\s+)(${number}))?\\s*\\)\\s*$`, 'i').exec(value);
   if (!m) return null;
-  return [Number(m[1]), Number(m[2] ?? 0)];
+  const move = [Number(m[1]), Number(m[2] ?? 0)];
+  return move.every(Number.isFinite) ? move : null;
 }
 
 const isWhite = (fill) => /^(#fff|#ffffff|white)$/i.test((fill ?? '').trim());
@@ -50,7 +52,7 @@ const isWhite = (fill) => /^(#fff|#ffffff|white)$/i.test((fill ?? '').trim());
  *
  *   back   null, or { start, end } of the whole back panel in the text, and
  *          `qrFor`: the address its QR code was made for, if the file says
- *   tile   null, or the QR code's white tile in the artwork's own units
+ *   tile   null, or the QR code's tile in the artwork's own units
  */
 export function readArt(svg, where) {
   const fail = (message) => {
@@ -108,24 +110,33 @@ export function readArt(svg, where) {
   if (!move) fail(`the group with id="ingredients" has transform="${group.attrs.transform}". Only translate(x y) is understood there.`);
   const back = { start: group.start, end: all[to].end, qrFor: group.attrs['data-qr'] ?? null };
 
-  // The QR code's tile: the white rectangle in the panel.
+  // The QR code's tile. The printer marks the one it draws with id="qr-tile" and goes by that.
+  // In a file from before the mark, the tile is the panel's one white square; with none or
+  // several of those (a white panel, a white box of the author's) it asks for the mark.
   const inside = all.slice(from + 1, to);
   const open = [];
-  let tile = null;
+  const marked = [];
+  const squares = [];
   for (const t of inside) {
     if (t.kind === 'close') {
       open.pop();
       continue;
     }
-    if (t.name === 'rect' && isWhite(t.attrs.fill) && !tile) {
-      if (t.attrs.transform || open.some((o) => o.attrs.transform)) fail('the white tile of the QR code is turned or moved by a transform. Keep it a plain <rect> in the "ingredients" group.');
-      const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((k) => Number(t.attrs[k] ?? (k === 'x' || k === 'y' ? 0 : NaN)));
-      if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) fail('the white tile of the QR code needs plain numbers for x, y, width and height.');
-      tile = { x: move[0] + x, y: move[1] + y, width, height };
-    }
+    const moved = !!t.attrs.transform || open.some((o) => o.attrs.transform);
+    if (t.attrs.id === 'qr-tile') marked.push({ t, moved });
+    else if (t.name === 'rect' && isWhite(t.attrs.fill) && Number(t.attrs.width) > 0 && Number(t.attrs.width) === Number(t.attrs.height)) squares.push({ t, moved });
     if (t.kind === 'open') open.push(t);
   }
-  if (!tile) fail('the "ingredients" group has no white tile (<rect fill="#fff">) for the QR code. Put it back, or take the id off the group if this can has no QR code.');
+  const mark = 'Give the tile of the QR code id="qr-tile": <rect id="qr-tile" … fill="#fff"/>.';
+  if (marked.length > 1) fail(`${marked.length} things have id="qr-tile". Keep it on the QR code's tile only.`);
+  if (marked.length && marked[0].t.name !== 'rect') fail('id="qr-tile" must be on the <rect> behind the QR code.');
+  if (!marked.length && squares.length > 1) fail(`the "ingredients" group has ${squares.length} white squares, and the printer cannot tell which is behind the QR code. ${mark}`);
+  const found = marked[0] ?? squares[0];
+  if (!found) fail(`the "ingredients" group has no tile for the QR code (a white square, <rect id="qr-tile" … fill="#fff"/>). Put it back, or take the id off the group if this can has no QR code.`);
+  if (found.moved) fail('the tile of the QR code is turned or moved by a transform. Keep it a plain <rect> in the "ingredients" group.');
+  const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((k) => Number(found.t.attrs[k] ?? (k === 'x' || k === 'y' ? 0 : NaN)));
+  if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) fail('the tile of the QR code needs plain numbers for x, y, width and height.');
+  const tile = { x: move[0] + x, y: move[1] + y, width, height };
   if (tile.x < 0 || tile.x + tile.width > WRAP.width) fail('the QR code is partly off the artwork, left or right.');
   if (tile.y < BAND.top || tile.y + tile.height > BAND.bottom) fail(`the QR code is not on the part of the print that comes off (between y = ${BAND.top} and y = ${BAND.bottom}).`);
   return { back, tile };

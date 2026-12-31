@@ -21,7 +21,9 @@ For every project this writes:
 
 It also redraws the sign and the plate inside `public/models/machine.glb`, and keeps a record of what it printed in `content/labels/codes.json`. Commit all of it: the site is built from these files, and the build refuses to run when they are behind `content/`.
 
-Only cans that changed are printed again, so the second run is quick. Nothing is written until every can has been drawn: if one of them has a mistake, the run stops with a message and all the files are as they were. If a file is ever damaged or the record is lost, run `npm run cans` again and it is put right; `machine.glb` can also be taken back from git (`git checkout public/models/machine.glb`), since the sign and plate are simply drawn into it again.
+Only cans that changed are printed again, so the second run is quick. Nothing is written until every can has been drawn: if one of them has a mistake, the run stops with a message and all the files are as they were. The one exception is `--eject`, which saves `content/wraps/<slug>.svg` first; that file stays even if the run then stops.
+
+The record also says which print each Collection picture was drawn from. When a can's print changes, its old pictures are deleted before the new print is written, and the build never shows a picture that was drawn from another print: until `npm run cans` has drawn it again (it needs a Chromium-based browser), the card shows the flat label. If a file is ever damaged or the record is lost, run `npm run cans` again and it is put right; `machine.glb` can also be taken back from git (`git checkout public/models/machine.glb`), since the sign and plate are simply drawn into it again.
 
 ![The twelve sample cans](cans.jpg)
 
@@ -100,7 +102,7 @@ Open it in any vector editor. What to know:
 The back panel is the group with `id="ingredients"`. The printer needs to find it for two reasons: to know where the QR code is (the page puts a link over it), and to leave the whole panel out for a project that is only announced. So:
 
 - Keep it one group, `<g id="ingredients" …>`, directly under `<svg>` (not inside another group), with at most a `transform="translate(x y)"` on it. How your editor writes the tag (the order of attributes, the quotes, the spacing) does not matter.
-- Keep the QR code's white tile in it: a plain `<rect fill="#fff">` without a transform, inside the peel-off band.
+- Keep the QR code's tile in it: `<rect id="qr-tile" … fill="#fff"/>`, a plain rectangle without a transform, inside the peel-off band. The printer finds it by that id. In a file without the id it accepts the panel's one white square; if the panel has several white squares (or none), it stops and asks you to put `id="qr-tile"` on the right one.
 - If you do not want a back panel, delete the group. The page then has no QR link.
 - Anything the printer cannot make sense of (two things with that id, the panel rotated, the tile missing) stops the run with a message that says what to change. It never guesses.
 

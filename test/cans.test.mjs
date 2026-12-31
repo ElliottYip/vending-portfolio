@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { outOfDate } from '../scripts/lib/printed.mjs';
+import { markPictured, outOfDate, pictureIsCurrent } from '../scripts/lib/printed.mjs';
+import { readArt } from '../scripts/lib/svg.mjs';
 import { drawAll } from '../scripts/make-cans.mjs';
 import { edit, makeSite, quiet, read, remove, snapshot } from './helpers.mjs';
 
@@ -122,8 +123,9 @@ test('hand-drawn artwork: what is refused', async (t) => {
     'another size': [saved.replace('viewBox="0 0 2262 1370"', 'viewBox="0 0 1000 1000"'), /must have viewBox="0 0 2262 1370"/],
     'the QR tile moved off the label': [saved.replace(/(<g id="ingredients"[^>]*transform=")translate\(([\d.]+) [\d.]+\)/, '$1translate($2 1200)'), /not on the part of the print that comes off/],
     'the QR tile off the side': [saved.replace(/(<g id="ingredients"[^>]*transform=")translate\([\d.]+ ([\d.]+)\)/, '$1translate(2200 $2)'), /partly off the artwork/],
+    'a number in translate that is not one': [saved.replace(/(<g id="ingredients"[^>]*transform=")translate\(([\d.]+) /, '$1translate(1.2.3 '), /Only translate\(x y\) is understood/],
     'the panel turned': [saved.replace(/(<g id="ingredients"[^>]*transform=")translate\([^)]*\)/, '$1rotate(3)'), /Only translate\(x y\) is understood/],
-    'the QR tile gone': [saved.replace(/<rect [^>]*fill="#fff"\/>/, ''), /no white tile/],
+    'the QR tile gone': [saved.replace(/<rect [^>]*fill="#fff"\/>/, ''), /no tile for the QR code/],
   };
   for (const [name, [svg, pattern]] of Object.entries(cases)) {
     await t.test(name, async () => {
@@ -200,4 +202,115 @@ test('one project: the plate says ONE WORK', async (t) => {
   const lines = [];
   await drawAll({ root, log: (line) => lines.push(line) });
   assert.match(lines.join('\n'), /"ONE WORK • COLLECTION 01" on the plate/);
+});
+
+test('the QR code is found by its mark, not by being the first white thing in the panel', async (t) => {
+  // A white back panel: the panel's own ground is a white rectangle too, and comes first.
+  const root = makeSite((_s, p) => (p[0].can.panel = ['#ffffff']));
+  t.after(() => remove(root));
+  await print(root);
+  const drawn = read(root, 'labels/codes.json').labels['night-bus'].qr;
+  assert.ok(Math.abs(drawn.width * 2262 - 300) < 1, `the tile is the 30 mm square, not the panel: ${JSON.stringify(drawn)}`);
+  await print(root, { eject: ['night-bus'] });
+  assert.deepEqual(read(root, 'labels/codes.json').labels['night-bus'].qr, drawn);
+  const saved = fs.readFileSync(art(root, 'night-bus'), 'utf8');
+  assert.match(saved, /<rect id="qr-tile"/);
+  const tile = readArt(saved, 'x').tile;
+
+  // A file from before the mark: the one white square is the tile, the white panel is not.
+  const old = saved.replace(' id="qr-tile"', '');
+  assert.notEqual(old, saved);
+  assert.deepEqual(readArt(old, 'x').tile, tile);
+  // Two white squares and no mark: it asks, and does not pick one.
+  const two = old.replace(/(<g id="ingredients"[^>]*>)/, '$1<rect x="10" y="10" width="50" height="50" fill="white"/>');
+  assert.throws(() => readArt(two, 'x'), /2 white squares.*id="qr-tile"/);
+  // With the mark, other white squares do not matter, and the tile need not be white.
+  assert.deepEqual(readArt(saved.replace(/(<g id="ingredients"[^>]*>)/, '$1<rect x="10" y="10" width="50" height="50" fill="white"/>'), 'x').tile, tile);
+  assert.deepEqual(readArt(saved.replace(/(<rect id="qr-tile"[^>]*)fill="#fff"/, '$1fill="#fffbe6"'), 'x').tile, tile);
+  // The tile taken out of a white panel is noticed: the panel is not taken for it.
+  assert.throws(() => readArt(saved.replace(/<rect id="qr-tile"[^>]*\/>/, ''), 'x'), /no tile for the QR code/);
+  assert.throws(() => readArt(saved.replace('<rect id="qr-tile"', '<rect id="qr-tile"/><rect id="qr-tile"'), 'x'), /2 things have id="qr-tile"/);
+  assert.throws(() => readArt(saved.replace('<rect id="qr-tile"', '<path id="qr-tile"'), 'x'), /must be on the <rect>/);
+});
+
+/** Stands in for scripts/prerender-cans.mjs: two pictures of a can, noted in the record as drawn from its print. */
+function picture(root, slug) {
+  fs.mkdirSync(path.join(root, 'content', 'cans'), { recursive: true });
+  for (const name of [`${slug}.webp`, `${slug}.turn.webp`]) fs.writeFileSync(path.join(root, 'content', 'cans', name), `a picture of ${name} with its back panel`);
+  markPictured(root, [slug]);
+}
+const pictures = (root, slug) => [`${slug}.webp`, `${slug}.turn.webp`].filter((name) => fs.existsSync(path.join(root, 'content', 'cans', name)));
+
+test("a can's old pictures never outlive its print, wherever a run is cut short", async (t) => {
+  const root = makeSite();
+  t.after(() => remove(root));
+  await print(root);
+  picture(root, 'night-bus');
+  assert.ok(pictureIsCurrent(read(root, 'labels/codes.json').labels['night-bus']));
+  const settled = await print(root);
+  assert.deepEqual(settled.stale, []);
+  assert.ok(!settled.unpictured.includes('night-bus'));
+  const before = snapshot(root);
+  // The can becomes one that is only announced: its pictures, which turn to the back panel, must go.
+  edit(root, 'projects.json', (p) => (p[0].comingSoon = true));
+
+  await t.test('a picture that cannot be taken away stops the run before any print is replaced', async () => {
+    const real = fs.rmSync;
+    fs.rmSync = () => {
+      throw new Error('EPERM: the file is in use');
+    };
+    try {
+      await assert.rejects(print(root), /EPERM/);
+    } finally {
+      fs.rmSync = real;
+    }
+    assert.deepEqual(snapshot(root), before, 'nothing may have changed');
+    assert.ok(outOfDate(root).length > 0, 'and the build is refused');
+  });
+
+  await t.test('cut short after the prints and before the record: the next run finishes it', async () => {
+    const real = fs.renameSync;
+    fs.renameSync = (from, to) => {
+      if (to.endsWith('codes.json')) throw new Error('cut short');
+      real(from, to);
+    };
+    try {
+      await assert.rejects(print(root), /cut short/);
+    } finally {
+      fs.renameSync = real;
+    }
+    assert.deepEqual(pictures(root, 'night-bus'), [], 'the old pictures went first');
+    assert.ok(outOfDate(root).length > 0, 'the build is refused until the run is finished');
+    // Worse: the old pictures come back (the first run could not remove them, or git put them back).
+    // The record still names the old print as the one they were drawn from.
+    for (const name of ['night-bus.webp', 'night-bus.turn.webp']) fs.writeFileSync(path.join(root, 'content', 'cans', name), 'an old picture');
+    const again = await print(root);
+    assert.ok(again.unpictured.includes('night-bus'));
+    assert.deepEqual(pictures(root, 'night-bus'), []);
+    assert.deepEqual(outOfDate(root), []);
+    assert.equal(read(root, 'labels/codes.json').labels['night-bus'].pictured, undefined);
+  });
+
+  await t.test('old pictures put back by hand are not shown, and the check says so', async () => {
+    for (const name of ['night-bus.webp', 'night-bus.turn.webp']) fs.writeFileSync(path.join(root, 'content', 'cans', name), 'an old picture');
+    assert.ok(!pictureIsCurrent(read(root, 'labels/codes.json').labels['night-bus']));
+    const { stale } = await print(root, { check: true });
+    assert.deepEqual(stale, ['content/cans/night-bus.webp (shows another print)', 'content/cans/night-bus.turn.webp (shows another print)']);
+    await print(root);
+    assert.deepEqual(pictures(root, 'night-bus'), []);
+  });
+});
+
+test('taking "frontOnly" back is seen by the build, not only by the printer', async (t) => {
+  const root = makeSite();
+  t.after(() => remove(root));
+  await print(root, { eject: ['night-bus'] });
+  const saved = fs.readFileSync(art(root, 'night-bus'), 'utf8');
+  fs.writeFileSync(art(root, 'night-bus'), saved.slice(0, saved.indexOf('<g id="ingredients"')) + '</svg>');
+  edit(root, 'projects.json', (p) => ((p[0].comingSoon = true), (p[0].can.frontOnly = true)));
+  await print(root);
+  assert.deepEqual(outOfDate(root), []);
+  edit(root, 'projects.json', (p) => delete p[0].can.frontOnly);
+  assert.deepEqual(outOfDate(root), ['the can of "night-bus"']);
+  await assert.rejects(print(root), /"frontOnly": true/);
 });

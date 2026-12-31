@@ -339,6 +339,7 @@ export function loadContent(root) {
 export function designOf(root, entry) {
   const file = artOf(root, entry.slug);
   // Line ends as on Linux, so a Windows checkout gives the same fingerprint.
-  if (file) return `own:${crypto.createHash('sha256').update(fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n')).digest('hex').slice(0, 16)}`;
+  // An announced can printed whole on its owner's word ("frontOnly") was printed on that word: taking it back is a change.
+  if (file) return `own:${crypto.createHash('sha256').update(fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n')).digest('hex').slice(0, 16)}${entry.comingSoon && entry.can?.frontOnly === true ? ':front-only' : ''}`;
   return `drawn:${ART_VERSION}:${JSON.stringify(entry.can ?? {})}`;
 }

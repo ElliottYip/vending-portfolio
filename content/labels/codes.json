@@ -32,7 +32,8 @@
         "png": "6db83b9796ddf350",
         "thumb.png": "ccc2af4d5cf58b3d",
         "flat.webp": "c57259c5fdbf9614"
-      }
+      },
+      "pictured": "6db83b9796ddf350"
     },
     "ghost-pepper": {
       "code": "A2",
@@ -58,7 +59,8 @@
         "png": "1c568e4e5896cfb3",
         "thumb.png": "5ce0eb4a4a128c67",
         "flat.webp": "2dc5f1168f700fc0"
-      }
+      },
+      "pictured": "1c568e4e5896cfb3"
     },
     "second-breakfast": {
       "code": "A3",
@@ -84,7 +86,8 @@
         "png": "4a032698bec7414a",
         "thumb.png": "9fc5e2ffb407c72a",
         "flat.webp": "b53e3224df8f6a39"
-      }
+      },
+      "pictured": "4a032698bec7414a"
     },
     "dead-reckoning": {
       "code": "B1",
@@ -110,7 +113,8 @@
         "png": "b0efdd371e93daae",
         "thumb.png": "89132e535341a7ea",
         "flat.webp": "7580f6c7bb7d85bf"
-      }
+      },
+      "pictured": "b0efdd371e93daae"
     },
     "static-fm": {
       "code": "B2",
@@ -132,7 +136,8 @@
         "png": "4f3f3b481516a73b",
         "thumb.png": "cea5e99209d08a8b",
         "flat.webp": "68a719b4540b6156"
-      }
+      },
+      "pictured": "4f3f3b481516a73b"
     },
     "paper-tiger": {
       "code": "B3",
@@ -158,7 +163,8 @@
         "png": "ca929ea223e443b9",
         "thumb.png": "202eaf14438c7f28",
         "flat.webp": "c0f791c641c1105b"
-      }
+      },
+      "pictured": "ca929ea223e443b9"
     },
     "marmalade": {
       "code": "C1",
@@ -184,7 +190,8 @@
         "png": "8d5425eed7072a0e",
         "thumb.png": "c6f5cfa0674c6244",
         "flat.webp": "84466a23f7978383"
-      }
+      },
+      "pictured": "8d5425eed7072a0e"
     },
     "umbrella-club": {
       "code": "C2",
@@ -210,7 +217,8 @@
         "png": "8b5018228d0c1d7a",
         "thumb.png": "dce0f6f5baf65ff3",
         "flat.webp": "5df4adb90a0f63ed"
-      }
+      },
+      "pictured": "8b5018228d0c1d7a"
     },
     "quiet-hours": {
       "code": "C3",
@@ -230,7 +238,8 @@
       "files": {
         "png": "ddac1fe7d4958127",
         "thumb.png": "22ea373a9b82bf66"
-      }
+      },
+      "pictured": "ddac1fe7d4958127"
     },
     "low-tide": {
       "code": "D1",
@@ -256,7 +265,8 @@
         "png": "4baa72296dd96882",
         "thumb.png": "60643e04789fdf3a",
         "flat.webp": "5417324607781b59"
-      }
+      },
+      "pictured": "4baa72296dd96882"
     },
     "postcard-press": {
       "code": "D2",
@@ -282,7 +292,8 @@
         "png": "612c74d5455def50",
         "thumb.png": "db29d15ca694ac8f",
         "flat.webp": "e30be1ad66a877b2"
-      }
+      },
+      "pictured": "612c74d5455def50"
     },
     "segfault-soda": {
       "code": "D3",
@@ -308,7 +319,8 @@
         "png": "5889727a5d4f5247",
         "thumb.png": "8041f8a706bde825",
         "flat.webp": "275dece7c5bc0cdf"
-      }
+      },
+      "pictured": "5889727a5d4f5247"
     }
   }
 }

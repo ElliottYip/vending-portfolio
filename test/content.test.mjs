@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { loadContent } from '../scripts/lib/content.mjs';
-import { makeSite, remove, write } from './helpers.mjs';
+import { makeSite, remove, repo, write } from './helpers.mjs';
 
 /** The problems loadContent lists, or [] if it passes. Anything but a ContentError is a failure of the checker itself. */
 function problems(root) {
@@ -128,4 +128,23 @@ test('an address with letters outside ASCII is stored as browsers send it', (t) 
   const plain = makeSite();
   t.after(() => remove(plain));
   assert.equal(loadContent(plain).site.qr.url, 'https://example.com');
+});
+
+test('the sample site, with only the name changed, says the new name everywhere', (t) => {
+  // From the files a new owner starts with, as the README's first step has it.
+  const sample = JSON.parse(fs.readFileSync(path.join(repo, 'content', 'site.json'), 'utf8'));
+  for (const key of ['neon', 'title', 'description', 'marquee', 'plate']) assert.equal(sample[key], undefined, `content/site.json sets "${key}", which would keep the sample name`);
+  const root = makeSite();
+  t.after(() => remove(root));
+  write(root, { ...sample, name: 'Lina Chen' }, fs.readFileSync(path.join(repo, 'content', 'projects.json'), 'utf8'));
+  const { site, copy } = loadContent(root);
+  assert.deepEqual(site.neon, ['Lina Chen', 'Portfolio']);
+  assert.equal(copy.site.sign, 'Lina Chen. Portfolio');
+  assert.equal(site.marquee.name, 'Lina Chen');
+  assert.match(site.plate.title, /^LINA CHEN/);
+  assert.equal(copy.site.title, 'Lina Chen — portfolio');
+  // And the neon can still be set on its own.
+  write(root, { ...sample, name: 'Lina Chen', neon: ['Open late', 'Come in'] });
+  assert.deepEqual(loadContent(root).site.neon, ['Open late', 'Come in']);
+  assert.equal(loadContent(root).site.marquee.name, 'Lina Chen');
 });
