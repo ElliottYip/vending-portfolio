@@ -1,0 +1,17 @@
+{
+  "note": "How the machine's front is given depth. Read by src/three/relief.ts when the model loads and by scripts/bake-body-light.py, so the two cannot disagree. Metres, the site's axes: x right, y up, z towards the viewer. A pull moves every corner inside its box forward by dz; a ring is a raised rim round a rounded rectangle, its profile given as [how far outside the rectangle, how far forward].",
+  "paint": ["Lacquer_Orange", "Orange_Reveal", "Chipped_steel", "Oxide", "Racing_Livery"],
+  "pulls": [
+    {"name": "sign box", "x": [-0.6, 0.6], "y": [1.68, 1.9], "z": [-0.005, 0.03], "dz": 0.06},
+    {"name": "window frame", "x": [-0.59, 0.17], "y": [0.535, 1.645], "z": [0.002, 0.03], "dz": 0.045, "only": ["Chrome_Edge", "Seal_Charcoal", "Graphite_Anodized"]},
+    {"name": "key panel", "x": [0.21, 0.54], "y": [0.685, 0.87], "z": [0.001, 0.05], "dz": 0.02},
+    {"name": "bay lip", "x": [-0.5, 0.5], "y": [0.31, 0.325], "z": [0.005, 0.02], "dz": 0.03, "only": ["Brushed_Aluminium"]}
+  ],
+  "nodes": {"Button_Prev": 0.02, "Button_Next": 0.02, "Button_Vend": 0.02},
+  "rings": [
+    {"material": "Lacquer_Orange", "x": [-0.504, 0.504], "y": [0.302, 0.496], "radius": 0.016, "profile": [[0.028, 0.0], [0.01, 0.024], [0.003, 0.026], [0.0, 0.024], [0.0, 0.0]], "segments": 6, "name": "Bay_Surround"},
+    {"name": "Screen_Rim", "material": "Seal_Charcoal", "x": [0.1945, 0.5525], "y": [0.9115, 1.5825], "radius": 0.027, "profile": [[0.0095, 0.0], [0.0095, 0.044], [0.0075, 0.048], [0.002, 0.048], [0.0, 0.046], [0.0, 0.017]], "segments": 6}
+  ],
+  "slats": {"material": "Graphite_Anodized", "x": [-0.552, 0.552], "y": [0.151, 0.229], "count": 9, "chord": 0.017, "thick": 0.0016, "tilt": -0.87, "z": -0.013},
+  "slit": {"x": [-0.5, 0.5], "y": 1.6835, "z": [0.012, 0.054]}
+}

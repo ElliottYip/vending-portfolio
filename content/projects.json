@@ -1,0 +1,198 @@
+[
+  {
+    "slug": "night-bus",
+    "title": "Night Bus",
+    "category": "Transit app",
+    "group": "apps",
+    "question": "When is the last bus home, really?",
+    "problem": "Timetables stop being true after midnight. Night Bus watches the buses that are actually running and tells you which one is the last you can still catch.",
+    "description": "Night Bus is a sample project. It pretends to be a transit app for people who stay out late: one screen, one answer, and a quiet alarm when it is time to leave. Replace this paragraph with what your own project does and why you made it.",
+    "facts": {
+      "goesIn": "Where you are, where home is",
+      "comesOut": ["The last bus you can catch", "A leave-now alarm", "A walking route to the stop"],
+      "madeWith": "Swift, GTFS feeds",
+      "status": "Sample project"
+    },
+    "site": "https://example.com/night-bus",
+    "link": "https://example.com/night-bus/source",
+    "can": { "layout": "motif", "motif": "bus", "colors": ["#0f1b3d", "#ffd23f", "#f4f1e8"] }
+  },
+  {
+    "slug": "ghost-pepper",
+    "title": "Ghost Pepper",
+    "category": "Load testing",
+    "group": "tools",
+    "question": "How much heat can your API take?",
+    "problem": "Most services meet their first real crowd in production. Ghost Pepper turns the heat up a little at a time and tells you exactly where it starts to hurt.",
+    "description": "Ghost Pepper is a sample project: a load-testing tool that rates your endpoints in Scoville units instead of percentiles. It is here to show what a can with very large lettering looks like.",
+    "facts": {
+      "goesIn": "A URL and a nerve",
+      "comesOut": ["A heat rating", "The request that broke it", "A graph to show your team"],
+      "madeWith": "Rust, Tokio",
+      "status": "Sample project"
+    },
+    "link": "https://example.com/ghost-pepper",
+    "can": { "layout": "bigtype", "colors": ["#141414", "#e8351e", "#ffb000"] }
+  },
+  {
+    "slug": "second-breakfast",
+    "title": "Second Breakfast",
+    "category": "Meal planner",
+    "group": "apps",
+    "question": "What can I cook with what is already here?",
+    "problem": "The fridge is full and there is still nothing to eat. Second Breakfast plans the week around what you already have, before any of it goes off.",
+    "description": "Second Breakfast is a sample project: a meal planner that starts from the fridge instead of the recipe. This can shows the round badge layout with script lettering.",
+    "facts": {
+      "goesIn": "A photo of your fridge",
+      "comesOut": ["Seven dinners", "A short shopping list", "Fewer sad vegetables"],
+      "madeWith": "Kotlin, a small vision model",
+      "status": "Sample project"
+    },
+    "site": "https://example.com/second-breakfast",
+    "can": { "layout": "badge", "colors": ["#f3ead7", "#1f5b3f", "#f3ead7"] }
+  },
+  {
+    "slug": "dead-reckoning",
+    "title": "Dead Reckoning",
+    "category": "Offline maps",
+    "group": "tools",
+    "question": "Where am I when the signal is gone?",
+    "problem": "Maps give up exactly where you need them. Dead Reckoning keeps your position from the compass, the barometer and your own steps until the sky comes back.",
+    "description": "Dead Reckoning is a sample project: an offline map library for hikers. The can is the landscape layout, with peaks that run all the way round.",
+    "facts": {
+      "goesIn": "A map tile, a compass, your steps",
+      "comesOut": ["A position without GPS", "A breadcrumb trail", "A way back"],
+      "madeWith": "TypeScript, WebAssembly",
+      "status": "Sample project"
+    },
+    "link": "https://example.com/dead-reckoning",
+    "can": { "layout": "scene", "scene": "peaks", "colors": ["#14213d", "#2a9d8f", "#fca311", "#f4ecd8"] }
+  },
+  {
+    "slug": "static-fm",
+    "title": "Static FM",
+    "category": "Ambient radio",
+    "group": "play",
+    "question": "What does the internet sound like at 3 a.m.?",
+    "problem": "Silence is distracting and playlists are worse. Static FM plays the gentle noise between stations, forever, and never repeats.",
+    "description": "Static FM is a sample project: a radio that only plays what is between the stations. The can is printed straight onto bare metal, with the name running up it.",
+    "facts": {
+      "goesIn": "Nothing at all",
+      "comesOut": ["Endless soft noise", "The odd distant voice"],
+      "madeWith": "Web Audio",
+      "status": "Sample project"
+    },
+    "site": "https://example.com/static-fm",
+    "can": { "layout": "vertical", "colors": ["metal", "#c8201a"] }
+  },
+  {
+    "slug": "paper-tiger",
+    "title": "Paper Tiger",
+    "category": "Diff viewer",
+    "group": "tools",
+    "question": "Is this pull request as scary as it looks?",
+    "problem": "A four-thousand-line diff is usually forty lines that matter. Paper Tiger folds away the renames, the formatting and the lock file, and shows you the rest.",
+    "description": "Paper Tiger is a sample project: a command-line diff viewer that makes large changes look their real size. The can is the shapes layout.",
+    "facts": {
+      "goesIn": "Two commits",
+      "comesOut": ["The lines that matter", "Everything else, folded"],
+      "madeWith": "Go, tree-sitter",
+      "status": "Sample project"
+    },
+    "link": "https://example.com/paper-tiger",
+    "can": { "layout": "shapes", "colors": ["#f26a1b", "#16130f", "#f6ecd9"] }
+  },
+  {
+    "slug": "marmalade",
+    "title": "Marmalade",
+    "category": "Colour tool",
+    "group": "play",
+    "question": "Which orange is the right orange?",
+    "problem": "Picking one colour is easy; picking five that live together is not. Marmalade builds a whole palette from a single colour you like and checks every pair for contrast.",
+    "description": "Marmalade is a sample project: a palette maker with strong opinions about orange. The can is the sunburst layout.",
+    "facts": {
+      "goesIn": "One colour you like",
+      "comesOut": ["A palette of five", "Contrast for every pair", "CSS variables"],
+      "madeWith": "Svelte, OKLCH",
+      "status": "Sample project"
+    },
+    "site": "https://example.com/marmalade",
+    "can": { "layout": "burst", "colors": ["#f6a21a", "#fff1c9", "#c9460f", "#fff8e7"] }
+  },
+  {
+    "slug": "umbrella-club",
+    "title": "Umbrella Club",
+    "category": "Weather app",
+    "group": "apps",
+    "question": "Do I need a coat for the next hour?",
+    "problem": "A forecast for the day says little about the walk you are about to take. Umbrella Club answers for the next sixty minutes on your street, in one word.",
+    "description": "Umbrella Club is a sample project: a weather app that only ever says yes or no. The can is the pattern layout with a small picture on its sticker.",
+    "facts": {
+      "goesIn": "Your street",
+      "comesOut": ["Yes or no", "When the rain stops"],
+      "madeWith": "React Native, radar tiles",
+      "status": "Sample project"
+    },
+    "site": "https://example.com/umbrella-club",
+    "can": { "layout": "pattern", "pattern": "rain", "motif": "umbrella", "colors": ["#3d5a80", "#98c1d9", "#ee6c4d", "#f7f3e8"] }
+  },
+  {
+    "slug": "quiet-hours",
+    "title": "Quiet Hours",
+    "category": "Focus timer",
+    "group": "apps",
+    "comingSoon": true,
+    "can": { "layout": "split", "colors": ["#cdbfe8", "#2b2140", "#f4ecd8"] }
+  },
+  {
+    "slug": "low-tide",
+    "title": "Low Tide",
+    "category": "Tide tables",
+    "group": "apps",
+    "question": "Can I walk to the island today?",
+    "problem": "Tide tables are written for sailors. Low Tide turns them into the one thing a walker needs to know: when the path is dry, and for how long.",
+    "description": "Low Tide is a sample project: tide times for people on foot. The can is the landscape layout again, this time with waves, to show how far one layout goes with other colours.",
+    "facts": {
+      "goesIn": "A beach",
+      "comesOut": ["When the path is dry", "How long you have", "A turn-back alarm"],
+      "madeWith": "Python, harmonic constants",
+      "status": "Sample project"
+    },
+    "site": "https://example.com/low-tide",
+    "can": { "layout": "scene", "scene": "waves", "font": "display", "colors": ["#f6e7c1", "#1b7f8c", "#e9724c", "#12343b"] }
+  },
+  {
+    "slug": "postcard-press",
+    "title": "Postcard Press",
+    "category": "Site generator",
+    "group": "tools",
+    "question": "Does a personal site need a build step?",
+    "problem": "Most site generators want a week of your life. Postcard Press takes a folder of text files and gives back a site small enough to send by post.",
+    "description": "Postcard Press is a sample project: a static site generator with no configuration at all. The can is the stripes layout.",
+    "facts": {
+      "goesIn": "A folder of Markdown",
+      "comesOut": ["A whole site", "One stylesheet", "No JavaScript"],
+      "madeWith": "Zig",
+      "status": "Sample project"
+    },
+    "link": "https://example.com/postcard-press",
+    "can": { "layout": "stripes", "colors": ["#f4ecd8", "#d5332a", "#1f3f8f"] }
+  },
+  {
+    "slug": "segfault-soda",
+    "title": "Segfault Soda",
+    "category": "Crash reporter",
+    "group": "tools",
+    "question": "What was it doing when it fell over?",
+    "problem": "A stack trace tells you where a program died, not why. Segfault Soda keeps the last thirty seconds before every crash and plays them back.",
+    "description": "Segfault Soda is a sample project: a crash reporter with a flight recorder in it. The can is the terminal layout.",
+    "facts": {
+      "goesIn": "One crash",
+      "comesOut": ["The thirty seconds before it", "A replay you can step through"],
+      "madeWith": "C, eBPF",
+      "status": "Sample project"
+    },
+    "link": "https://example.com/segfault-soda",
+    "can": { "layout": "terminal", "colors": ["#0b0f0c", "#39ff88", "#e8ffe9"] }
+  }
+]

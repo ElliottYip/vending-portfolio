@@ -1,0 +1,643 @@
+/* Tokens, reset, top bar, the shared canvas, about and contact.
+   What can be pressed is drawn in controls.css; here is only where it sits. */
+/* Inter (SIL Open Font License, see fonts/README.md): one file holds every weight from 400 to 800. */
+@font-face {
+  font-family: 'Inter';
+  src: url('../fonts/inter-latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('../fonts/inter-latin-ext.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  --bg: #03060f;
+  --bg-2: #07101f;
+  --ink: #e9eff8;
+  --dim: #9aabc4;
+  --line: rgba(233, 239, 248, 0.16);
+  --cyan: #8fe3f2;
+  --orange: #ff6a26;
+  --paper: #f4ecd8;
+  --navy: #13244a;
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --ease: cubic-bezier(0.22, 0.7, 0.2, 1);
+  /* The page runs edge to edge (viewport-fit=cover), so what sits at an edge
+     keeps clear of a notch, rounded corners and the home indicator by these.
+     All four are 0 on a screen without them, and nothing moves there. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* No rubber band at the top or the bottom: the walk simply ends. */
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--ink);
+  scrollbar-gutter: stable;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Nothing is selected by a drag but running text someone may want to copy (see src/select.ts,
+   which keeps the same list). A drag that starts on blank paper, a picture or a heading would
+   otherwise select everything from there to where it ends, and the page goes blue. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.sheet-question,
+.sheet-title,
+.sheet-description,
+.sheet-facts,
+.sheet-link,
+.about-body,
+.contact-list {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* No picture is dragged out of the page. */
+img,
+canvas {
+  -webkit-user-drag: none;
+}
+
+html.locked {
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-x: clip;
+}
+
+/* Element resets carry no weight, so any class rule can restyle them. */
+:where(a) {
+  color: inherit;
+}
+
+:where(button) {
+  font: inherit;
+  color: inherit;
+}
+
+:where(h1, h2, h3, p, ul) {
+  margin: 0;
+  padding: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* A picture that did not arrive: its place is kept, empty, with no
+   broken-picture mark, until it does. See src/pictures.ts. */
+img.is-missing {
+  visibility: hidden;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip {
+  position: fixed;
+  top: calc(8px + var(--safe-top));
+  left: calc(8px + var(--safe-left));
+  z-index: 60;
+  padding: 10px 14px;
+  background: var(--cyan);
+  color: #03121c;
+  font: 600 13px var(--mono);
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+/* Where the skip link lands. Focus is put there by script; it is not a control. */
+.collection:focus,
+#collection:focus-visible {
+  outline: none;
+}
+
+/* A line of news from the page itself, over either mode. See `announce` in src/main.ts. */
+.site-note {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + var(--safe-bottom));
+  z-index: 45;
+  width: max-content;
+  max-width: min(52ch, calc(100% - 32px));
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  background: rgba(3, 6, 15, 0.94);
+  color: var(--ink);
+  font: 500 12px/1.5 var(--mono);
+  letter-spacing: 0.04em;
+  text-align: center;
+  transform: translateX(-50%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.3s ease,
+    visibility 0s 0.3s;
+}
+
+.site-note.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.3s ease;
+}
+
+/* ---- top bar ---- */
+
+.bar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: calc(10px + var(--safe-top)) max(clamp(14px, 3vw, 32px), var(--safe-right)) 10px max(clamp(14px, 3vw, 32px), var(--safe-left));
+  font: 500 12px/1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: linear-gradient(rgba(3, 6, 15, 0.86), rgba(3, 6, 15, 0));
+  pointer-events: none;
+}
+
+.bar > * {
+  pointer-events: auto;
+}
+
+/* Where the page scrolls under the bar (everywhere but in front of the
+   machine), nothing may show through it: the bar is filled with the page's
+   own colour, and what passes below fades out over a few pixels more. */
+html:not(.mode-vending) .bar {
+  background: var(--bg);
+}
+
+html:not(.mode-vending) .bar::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto 0;
+  height: 16px;
+  background: linear-gradient(var(--bg), rgba(3, 6, 15, 0));
+  pointer-events: none;
+}
+
+/* The mode switch is in the middle of the window, in the same place in every
+   mode and at every moment. The page always keeps a scrollbar's room
+   (scrollbar-gutter above), so one coming or going moves nothing here. */
+.modes {
+  grid-column: 2;
+}
+
+.links {
+  grid-column: 3;
+  display: flex;
+  justify-content: flex-end;
+  gap: clamp(0px, 1vw, 12px);
+}
+
+/* ---- shared canvas ---- */
+
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: #02040b;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.45s ease,
+    visibility 0s 0.45s;
+}
+
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+}
+
+.webgl.mode-vending .stage,
+.webgl.inspecting .stage {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.45s ease;
+}
+
+/* A can opened from the collection is shown over the page. */
+.mode-collection.inspecting .stage {
+  z-index: 40;
+}
+
+main {
+  position: relative;
+  z-index: 1;
+  /* Sideways only: a phone on its side has the notch at one end. */
+  padding: 0 var(--safe-right) 0 var(--safe-left);
+  pointer-events: none;
+}
+
+main > section,
+/* About and Contact are in a panel of their own, not sections of `main`: without this the pointer
+   went through them, so their text could not be selected and the links in Contact did not answer. */
+.about-panel > section {
+  pointer-events: auto;
+}
+
+/* ---- about and contact ---- */
+
+.about-close {
+  display: none;
+}
+
+/* With the machine on show the two sections are a panel beside the sign. */
+.webgl.mode-vending .about-panel {
+  position: fixed;
+  z-index: 4;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  /* Everything to the right of the machine. Only a phone on its side keeps the panel here
+     (`.side`, below); a wide window moves it to the left and a narrow one to the bottom. */
+  left: calc(var(--machine-right, 60vw) + 12px);
+  overflow-y: auto;
+  /* As the page itself: it ends without a rubber band. */
+  overscroll-behavior: none;
+  padding: calc(84px + var(--safe-top)) var(--safe-right) 32px 0;
+  background: rgba(3, 6, 15, 0.92);
+  border-left: 1px solid var(--line);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(24px);
+  transition: opacity 0.35s ease, transform 0.35s ease, visibility 0s linear 0.35s;
+}
+
+.webgl.about-open .about-panel {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.about-panel:focus {
+  outline: none;
+}
+
+.webgl.mode-vending .about-panel > section {
+  background: none;
+  border-top: 0;
+  padding: 20px 28px;
+}
+
+.webgl.mode-vending .about-close {
+  display: inline-flex;
+  margin: 16px 28px 0;
+}
+
+/* `main` lets the pointer through to the machine, and the panel is not one of
+   its sections: without this a press on Close went to whatever lay behind it.
+   Where the panel lies over the list of projects (a phone, upright or on its
+   side) the whole of it takes the press, so none lands on a row underneath. */
+.webgl.mode-vending .about-close,
+.webgl.mode-vending.stacked.about-open .about-panel {
+  pointer-events: auto;
+}
+
+.about,
+.contact {
+  background: var(--bg);
+  padding: clamp(64px, 12vh, 140px) clamp(16px, 5vw, 72px);
+  border-top: 1px solid var(--line);
+}
+
+.about > *,
+.contact > * {
+  max-width: 1280px;
+  margin-inline: auto;
+}
+
+.about h2,
+.contact h2 {
+  color: var(--cyan);
+  margin-bottom: 28px;
+}
+
+.about-body p {
+  /* A paragraph, not a headline: five even lines on a desktop. */
+  max-width: 36ch;
+  font: 700 clamp(28px, 3.06vw, 44px) / 1.12 var(--sans);
+  letter-spacing: -0.025em;
+  /* `balance` evens the lines where the browser will do it for a paragraph
+     this long; `pretty` at least keeps the last word from standing alone. */
+  text-wrap: pretty;
+  text-wrap: balance;
+}
+
+.contact-list {
+  list-style: none;
+  display: grid;
+}
+
+.contact-list li {
+  display: grid;
+  grid-template-columns: minmax(90px, 180px) 1fr;
+  gap: 16px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.contact-list span {
+  color: var(--dim);
+}
+
+.contact-list a {
+  display: inline-flex;
+  align-items: center;
+  /* A whole finger's height, not just the line of text. */
+  min-height: var(--ctl-size);
+  padding: 6px 0;
+  font: 700 clamp(22px, 3vw, 40px) / 1.1 var(--sans);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+/* A phone number is read and copied whole. */
+.contact-list a[href^='tel:'] {
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  /* One row: About at the left, the switch in the middle, Contact at the right. */
+  .bar {
+    padding-top: calc(6px + var(--safe-top));
+  }
+
+  .links {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-content: space-between;
+  }
+
+  .modes {
+    grid-row: 1;
+    z-index: 1;
+  }
+
+  .contact-list li {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+
+/* Too narrow for the three in a row: the switch goes under the two links. */
+@media (max-width: 389px) {
+  .bar {
+    row-gap: 2px;
+  }
+
+  .modes {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* The project dialog owns the screen while it is open. */
+.bar {
+  transition: opacity 0.3s ease;
+}
+
+.locked .bar {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.webgl.mode-vending .about-panel .contact-list li {
+  grid-template-columns: 90px 1fr;
+}
+
+.webgl.mode-vending .about-panel .about-body p {
+  max-width: none;
+  font-size: 30px;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.webgl.mode-vending .about-panel .contact-list a {
+  font-size: 18px;
+}
+
+.webgl.mode-vending .about-panel h2 {
+  margin-bottom: 18px;
+}
+
+/* A wide window: the panel is in the column to the machine's left, where the tagline stands, and
+   the tagline has stepped aside for it (`.about-open .hud`). To the machine's right there is
+   under 360 px even on a large screen, and 170 px at 1024: the paragraph came out ten words to
+   a line at best and ran off the window at worst. The lettering starts on the tagline's own
+   left edge (--col-left, words.css) and the panel stops short of the cabinet. */
+html.webgl.mode-vending:not(.stacked) .about-panel {
+  left: 0;
+  right: calc(100% - var(--machine-left, 40vw) + 20px);
+  display: flex;
+  flex-direction: column;
+  padding: calc(84px + var(--safe-top)) 0 32px max(var(--safe-left), var(--col-left, clamp(20px, 3vw, 56px)));
+  border-left: 0;
+  border-right: 1px solid var(--line);
+  transform: translateX(-24px);
+}
+
+html.webgl.mode-vending.about-open:not(.stacked) .about-panel {
+  transform: none;
+}
+
+/* In the middle of the window's height while there is room, from the top and scrolling when there is not. */
+html.webgl.mode-vending:not(.stacked) .about-panel > .about {
+  margin-top: auto;
+}
+
+html.webgl.mode-vending:not(.stacked) .about-panel > .about-close {
+  align-self: flex-start;
+  margin: 16px 0 auto;
+}
+
+html.webgl.mode-vending:not(.stacked) .about-panel > section {
+  padding: 20px 28px 20px 0;
+}
+
+/* Sized by the column, which is as wide as the window lets it be: 28 px in 500, 22 in 250. */
+html.webgl.mode-vending:not(.stacked) .about-panel .about-body p {
+  font-size: clamp(21px, 2.1vw, 30px);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  /* Seven or eight lines here, more than `balance` will even out: the last word is kept company. */
+  text-wrap: pretty;
+}
+
+html.webgl.mode-vending:not(.stacked) .about-panel .contact-list a {
+  font-size: clamp(16px, 1.25vw, 18px);
+}
+
+/* Too narrow for a name and an address side by side without breaking the address. */
+@media (max-width: 1279px) {
+  html.webgl.mode-vending:not(.stacked) .about-panel .contact-list li {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
+/* Narrow windows: the panel rises from the bottom, over the picture. */
+.webgl.mode-vending.stacked .about-panel {
+  left: 0;
+  top: auto;
+  max-height: 82vh;
+  padding: 18px 0 calc(24px + env(safe-area-inset-bottom));
+  border-left: 0;
+  border-top: 1px solid var(--line);
+  transform: translateY(32px);
+}
+
+.webgl.mode-vending.stacked.about-open .about-panel {
+  transform: none;
+}
+
+/* With the machine on show on a wide window nothing lies behind the bar's keys but the sky. */
+@media (min-width: 721px) {
+  .webgl.mode-vending .bar {
+    background: none;
+  }
+}
+
+/* Solid here: the panel lies over the list of projects, and through even a
+   little transparency its pale lettering showed between these lines. */
+.webgl.mode-vending.stacked .about-panel {
+  background: rgb(3, 6, 15);
+}
+
+/* A can opened from a card is drawn alone on a clear canvas over the page.
+   The canvas appears at once, with the can exactly on the card's picture; the
+   page behind it dims and brightens smoothly. */
+.from-card .stage {
+  background-color: rgba(2, 4, 11, 0);
+  transition: background-color 0.3s ease !important;
+}
+
+.from-card.dimmed .stage {
+  background-color: rgba(2, 4, 11, 0.88);
+}
+
+/* ---- a phone on its side, or any short wide window (see `frontFrame`, src/three/camera.ts) ----
+   The machine has the left of the window to itself, sign included: the top bar
+   covers only what is to the right of it, in one row, the switch first. This
+   is the one layout where the switch is not in the middle of the window: the
+   machine's sign is there. */
+.webgl.mode-vending.side .bar {
+  left: calc(var(--machine-right, 40vw) + 14px);
+  right: 0;
+  width: auto;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  padding: calc(6px + var(--safe-top)) max(12px, var(--safe-right)) 6px 0;
+  background: none;
+}
+
+.webgl.mode-vending.side .bar .modes {
+  grid-column: 1;
+}
+
+.webgl.mode-vending.side .bar .links {
+  grid-column: 2;
+  justify-content: flex-end;
+  gap: 0;
+}
+
+/* About and Contact take the same room, under the bar, and scroll there.
+   Close stays in view at the foot of the panel however far it is scrolled. */
+.webgl.mode-vending.stacked.side .about-panel {
+  left: calc(var(--machine-right, 40vw) + 14px);
+  top: calc(56px + var(--safe-top));
+  max-height: none;
+  padding: 4px var(--safe-right) 0 0;
+  border-top: 0;
+  border-left: 1px solid var(--line);
+  transform: translateX(24px);
+}
+
+.webgl.mode-vending.stacked.side.about-open .about-panel {
+  transform: none;
+}
+
+.webgl.mode-vending.side .about-panel > section {
+  padding: 12px 18px;
+}
+
+.webgl.mode-vending.side .about-panel .about-body p {
+  font-size: 22px;
+  line-height: 1.14;
+  letter-spacing: -0.02em;
+}
+
+.webgl.mode-vending.side .about-panel h2 {
+  margin-bottom: 10px;
+}
+
+.webgl.mode-vending.side .about-close {
+  position: sticky;
+  bottom: calc(10px + var(--safe-bottom));
+  display: flex;
+  width: max-content;
+  margin: 6px 18px calc(10px + var(--safe-bottom));
+  z-index: 1;
+  /* The text scrolls behind it: a band of the panel's own colour runs the
+     width of the panel from a little above the button to the foot. */
+  background: rgb(3, 9, 18);
+  box-shadow: 0 0 0 100vmax rgb(3, 6, 15);
+  clip-path: inset(-10px -100vmax calc(-12px - var(--safe-bottom)) -100vmax);
+}

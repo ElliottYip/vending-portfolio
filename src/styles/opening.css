@@ -1,0 +1,31 @@
+/*
+ * Opening: keeps the scroll hint back until the neon sign beside the walk is
+ * steadily lit. Everything else on the page is there from the start.
+ *
+ * This part is in the main stylesheet because it must apply before the 3D
+ * code has loaded. It is a timed hold, not a state: if the script never
+ * reports back, the hint still appears on its own.
+ */
+
+@media (prefers-reduced-motion: no-preference) {
+  .webgl.mode-vending:not(.opening-done) .hud-hint {
+    animation: opening-hold 12s both;
+  }
+
+  .opening-done:not(.opening-quiet) .hud-hint {
+    animation: opening-reveal 0.6s ease both;
+  }
+}
+
+@keyframes opening-hold {
+  0%,
+  96% {
+    opacity: 0;
+  }
+}
+
+@keyframes opening-reveal {
+  from {
+    opacity: 0;
+  }
+}

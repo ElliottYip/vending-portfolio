@@ -1,0 +1,383 @@
+#!/usr/bin/env node
+// Fails the build when anything from an unpublished project reaches dist/.
+//
+//   node scripts/check-dist.mjs               check ./dist (runs after `vite build`)
+//   node scripts/check-dist.mjs <directory>   check another directory
+//   node scripts/check-dist.mjs --self-test   prove the check catches leaks
+//
+// A project is published unless content/projects.json marks it "draft": true.
+// For every draft this looks, in every file of the build, for:
+//   - its title, slug, question, description and each sentence of it, its
+//     links and any label text, as plain text, HTML-escaped, JSON-escaped and
+//     with \uXXXX or numeric HTML escapes for characters outside ASCII;
+//   - all of that whatever the capitals. A name of several words is looked
+//     for in any case. A name that is one ordinary word (a title like "Loaf",
+//     a category like "Operations") is looked for as written and in capitals,
+//     so that the same word in a sentence elsewhere does not fail the build;
+//   - its category, unless a published project or the site's own text uses the
+//     same words (reported as a note, not a failure);
+//   - its print (the two PNGs, the flat WebP and the SVG they are made from) and can pictures,
+//     by file name and by content, so a renamed or inlined copy is caught too.
+// A published project marked `comingSoon` is only announced: its can, code,
+// name and category are in the build and nothing else of it. For such a project
+// this looks for its question, description, problem line and ingredients (if
+// content/projects.json still has them), for a link to a page of its own and for a
+// flat picture of its print, and expects its card to open nothing.
+// It also checks that every published project is there under the shelf code
+// scripts/lib/codes.mjs gives it, with the print that was made for that code,
+// so an empty, misplaced or half-renumbered build does not pass.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { assignCodes, countWord, printed } from './lib/codes.mjs';
+import { designOf, loadContent } from './lib/content.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const content = (...p) => path.join(root, 'content', ...p);
+
+const escHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const escJson = (s) => JSON.stringify(s).slice(1, -1);
+/** As a bundler may write it: every character outside ASCII as \uXXXX. */
+const escUnicode = (s) => escJson(s).replace(/[^\x00-\x7f]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+/** As HTML may carry it: numeric character references, decimal or hexadecimal. */
+const escNumeric = (s, hex) => escHtml(s).replace(/[^\x00-\x7f]/g, (c) => (hex ? `&#x${c.codePointAt(0).toString(16)};` : `&#${c.codePointAt(0)};`));
+const escRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Every way one piece of text may be written in a built file. */
+const spellings = (s) => [...new Set([s, escHtml(s), escJson(s), escUnicode(s), escNumeric(s, false), escNumeric(s, true)])];
+const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+const isWord = (c) => c !== undefined && /[A-Za-z0-9]/.test(c);
+
+function walk(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const full = path.join(dir, e.name);
+    return e.isDirectory() ? walk(full) : [full];
+  });
+}
+
+/** Every string value in a JSON tree. */
+function strings(node, out = []) {
+  if (typeof node === 'string') out.push(node);
+  else if (node && typeof node === 'object') for (const v of Object.values(node)) strings(v, out);
+  return out;
+}
+
+/** True where `needle` stands in `hay` as whole words. */
+function hasWords(hay, needle) {
+  for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, i + 1)) {
+    if (!isWord(hay[i - 1]) && !isWord(hay[i + needle.length])) return true;
+  }
+  return false;
+}
+
+function loadRules() {
+  // Every entry is known by its slug here: that is what never changes.
+  const loaded = loadContent(root);
+  const registry = assignCodes(loaded.registry).map((p) => ({ ...p, id: p.slug }));
+  const copy = loaded.copy;
+  const { projects: text, ...site } = copy;
+  const published = registry.filter((p) => p.visibility === 'public');
+  const withheld = registry.filter((p) => p.visibility !== 'public');
+
+  // Text a correct build legitimately contains. Group names count only when a
+  // published project is in the group: the build drops the others.
+  const groups = Object.entries(site.collection?.groups ?? {});
+  const siteText = { ...site, collection: { ...site.collection, groups: groups.filter(([key]) => published.some((p) => p.group === key)).map(([, g]) => g) } };
+  // Of a project that is only announced, the name and the category and no more.
+  const shown = (p) => (p.comingSoon ? [text[p.id].title, text[p.id].category] : strings(text[p.id]));
+  const allowed = [...strings(siteText), ...published.flatMap((p) => [p.slug, ...shown(p)])];
+  const soon = published.filter((p) => p.comingSoon);
+  // The names of groups that hold only unpublished projects must not appear.
+  const emptyGroups = groups.filter(([key]) => !published.some((p) => p.group === key)).map(([key, g]) => ({ key, label: g.label }));
+
+  const rules = [];
+  const notes = [];
+  // `fold` rules ignore capitals. One ordinary word is not folded (see the top
+  // of this file); it is looked for as written and in capitals.
+  const add = (project, kind, value, { words = false } = {}) => {
+    if (!value) return;
+    const fold = /\s/.test(value) || !words;
+    const forms = fold ? [value.toLowerCase()] : [...new Set([value, value.toUpperCase()])];
+    for (const form of forms) for (const variant of spellings(form)) rules.push({ id: project.id, kind, value: fold ? variant.toLowerCase() : variant, words, fold });
+  };
+  const inPublished = (value) => allowed.some((a) => (/\s/.test(value) ? hasWords(a.toLowerCase(), value.toLowerCase()) : hasWords(a, value) || hasWords(a, value.toUpperCase())));
+  for (const p of withheld) {
+    const t = text[p.id];
+    if (!t) continue;
+    add(p, 'title', t.title, { words: true });
+    add(p, 'question', t.question);
+    add(p, 'description', t.description);
+    if (t.problem) {
+      add(p, 'problem', t.problem);
+      for (const sentence of t.problem.split(/(?<=[.!?])\s+/)) if (sentence.length >= 24) add(p, 'problem sentence', sentence);
+    }
+    for (const sentence of t.description.split(/(?<=[.!?])\s+/)) if (sentence.length >= 24) add(p, 'sentence', sentence);
+    // The slug appears in ids and links; alone it can be an ordinary word.
+    for (const form of [`can-${p.slug}`, `project/${p.slug}`]) add(p, 'slug', form);
+    // As a value under a key called slug, however the key and the quotes are written.
+    rules.push({ id: p.id, kind: 'slug', pattern: new RegExp(`["']?slug["']?\\s*[:=]\\s*["'\`]${escRegex(p.slug)}["'\`]`, 'i'), value: `slug: "${p.slug}"` });
+    if (p.slug.includes('-')) add(p, 'slug', p.slug, { words: true });
+    // A slug of one word can be an ordinary word, so only where it stands as a whole quoted string.
+    else for (const q of ['"', "'", '`']) rules.push({ id: p.id, kind: 'slug', value: `${q}${p.slug}${q}`, words: false, fold: false });
+    if (p.link) add(p, 'link', p.link);
+    if (p.site) add(p, 'site', p.site);
+    // The label's ingredients, should an unpublished project ever be given some.
+    for (const fact of strings(t.facts ?? {})) if (fact.length >= 12 && !allowed.includes(fact)) add(p, 'label text', fact);
+    if (inPublished(t.category)) notes.push(`${p.id}: category "${t.category}" is also in published text, so it is not searched for`);
+    else add(p, 'category', t.category, { words: true });
+  }
+
+  // What an announced project would say once it is open. None of it may be in the build yet.
+  for (const p of soon) {
+    const t = text[p.id];
+    const held = { id: `${p.id} (coming soon)` };
+    add(held, 'question', t.question);
+    add(held, 'description', t.description);
+    add(held, 'problem', t.problem);
+    for (const [kind, whole] of [['sentence', t.description], ['problem sentence', t.problem]]) {
+      for (const sentence of (whole ?? '').split(/(?<=[.!?])\s+/)) if (sentence.length >= 24) add(held, kind, sentence);
+    }
+    for (const fact of strings(t.facts ?? {})) if (fact.length >= 12 && !allowed.includes(fact)) add(held, 'label text', fact);
+    add(held, 'page address', `project/${p.slug}`);
+    if (p.link) add(held, 'link', p.link);
+    if (p.site) add(held, 'site', p.site);
+  }
+
+  for (const g of emptyGroups) add({ id: `group ${g.key}` }, 'group name', g.label, { words: true });
+
+  // Pictures: label artwork and can renders of withheld projects.
+  const pictures = [];
+  for (const p of withheld) {
+    for (const [dir, names] of [
+      ['labels', [`${p.slug}.png`, `${p.slug}.thumb.png`, `${p.slug}.flat.webp`]],
+      ['wraps', [`${p.slug}.svg`]],
+      ['cans', [`${p.slug}.webp`, `${p.slug}.turn.webp`]],
+    ]) {
+      for (const name of names) {
+        const file = content(dir, name);
+        if (!fs.existsSync(file)) continue;
+        const data = fs.readFileSync(file);
+        // Two stretches of the file as base64, for a copy inlined as a data URL:
+        // the start, and one from the middle, where no two pictures are alike.
+        // Both begin on a multiple of three bytes, so the base64 lines up.
+        const mid = Math.floor(data.length / 6) * 3;
+        const inline = [data.subarray(0, 96), data.subarray(mid, mid + 96)].map((b) => b.toString('base64'));
+        pictures.push({ id: p.id, rel: `${dir}/${name}`, hash: sha(data), inline });
+      }
+    }
+  }
+  // An announced project's artwork still has its back panel in it, so the file itself must not ship.
+  for (const p of soon) {
+    const file = content('wraps', `${p.slug}.svg`);
+    if (!fs.existsSync(file)) continue;
+    const data = fs.readFileSync(file);
+    const mid = Math.floor(data.length / 6) * 3;
+    pictures.push({ id: `${p.id} (coming soon)`, rel: `wraps/${p.slug}.svg`, hash: sha(data), inline: [data.subarray(0, 96), data.subarray(mid, mid + 96)].map((b) => b.toString('base64')) });
+  }
+  return { published, withheld, soon, text, rules, pictures, notes, emptyGroups, labelStrings: site.label };
+}
+
+function check(dist, { rules, pictures, published, withheld, text, labelStrings }) {
+  const problems = [];
+  if (!fs.existsSync(path.join(dist, 'index.html'))) return [`${dist} has no index.html. Run the build first.`];
+  const files = walk(dist);
+  const hashes = new Map(pictures.map((p) => [p.hash, p]));
+
+  for (const file of files) {
+    const rel = path.relative(dist, file).split(path.sep).join('/');
+    const data = fs.readFileSync(file);
+
+    // Pictures by name and by content.
+    for (const p of pictures) if (rel === p.rel || rel.endsWith('/' + p.rel)) problems.push(`${rel}: picture of unpublished ${p.id}`);
+    const same = hashes.get(sha(data));
+    if (same) problems.push(`${rel}: same bytes as content/${same.rel} (unpublished ${same.id})`);
+
+    // Text, in every file: a model or an image can carry a name too.
+    const body = data.toString('latin1');
+    const utf8 = data.toString('utf8');
+    const folded = { body: body.toLowerCase(), utf8: utf8.toLowerCase() };
+    for (const rule of rules) {
+      if (rule.pattern) {
+        if (rule.pattern.test(body)) problems.push(`${rel}: ${rule.kind} of unpublished ${rule.id}: ${rule.value}`);
+        continue;
+      }
+      const from = rule.fold ? folded : { body, utf8 };
+      const hay = /[^\x00-\x7f]/.test(rule.value) ? from.utf8 : from.body;
+      const hit = rule.words ? hasWords(hay, rule.value) : hay.includes(rule.value);
+      if (hit) problems.push(`${rel}: ${rule.kind} of unpublished ${rule.id}: "${rule.value.length > 60 ? rule.value.slice(0, 57) + '...' : rule.value}"`);
+    }
+    // A picture inlined as a data URL.
+    for (const p of pictures) if (p.inline.some((b) => body.includes(b))) problems.push(`${rel}: content/${p.rel} inlined (unpublished ${p.id})`);
+  }
+
+  // The published projects must be there, or the check proved nothing.
+  const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
+  // Under the right code, with the label that was drawn for that code.
+  const cards = [...html.matchAll(/<li class="card[^"]*" id="can-([a-z0-9-]+)" data-code="([A-Z]\d+)"/g)].map((m) => ({ slug: m[1], code: m[2] }));
+  const drawnFile = content('labels', 'codes.json');
+  const drawn = fs.existsSync(drawnFile) ? JSON.parse(fs.readFileSync(drawnFile, 'utf8')) : {};
+  for (const p of published) {
+    const card = cards.find((c) => c.slug === p.slug);
+    if (!card) problems.push(`index.html: published ${p.slug} has no card`);
+    else if (card.code !== p.code) problems.push(`index.html: ${p.slug} is shown as ${card.code}, expected ${p.code}`);
+    const d = drawn.labels?.[p.slug];
+    const soon = !!p.comingSoon;
+    if (soon) {
+      // Its card is the can, its code, its name and the word that it is coming: nothing in it opens anything.
+      const from = html.indexOf(`id="can-${p.slug}"`);
+      const own = from < 0 ? '' : html.slice(from, html.indexOf('</li>', from));
+      if (/<a\b|card-question|card-more|card-cta|card-facts/.test(own)) problems.push(`index.html: the card of ${p.slug} (coming soon) has a link, a question or details`);
+      if (own && !/card-stage/.test(own)) problems.push(`index.html: the card of ${p.slug} does not say it is coming soon`);
+      if (fs.existsSync(path.join(dist, 'labels', `${p.slug}.flat.webp`))) problems.push(`labels/${p.slug}.flat.webp: flat print of ${p.slug}, which is only announced`);
+      if (d?.qr) problems.push(`content/labels/codes.json: ${p.slug} is only announced and was drawn with its back panel. Run: npm run cans`);
+    } else if (!html.includes(escHtml(text[p.slug].question))) problems.push(`index.html: published ${p.slug} is missing its question`);
+    if (!d || d.code !== p.code || d.printed !== printed(p.code, text[p.slug], labelStrings, soon, designOf(root, p))) problems.push(`content/labels/${p.slug}.png was made before the code or text of ${p.slug} last changed. Run: npm run cans`);
+    for (const name of [`labels/${p.slug}.png`, `labels/${p.slug}.thumb.png`, ...(soon ? [] : [`labels/${p.slug}.flat.webp`])]) {
+      const built = path.join(dist, ...name.split('/'));
+      if (!fs.existsSync(built)) problems.push(`${name}: label of published ${p.slug} is missing`);
+      else if (!fs.readFileSync(built).equals(fs.readFileSync(content(...name.split('/'))))) problems.push(`${name}: not the label in content/`);
+    }
+  }
+  for (const c of cards) if (withheld.some((p) => p.slug === c.slug)) problems.push(`index.html: card for unpublished ${c.slug}`);
+  if (cards.length !== published.length) problems.push(`index.html: ${cards.length} cards, expected ${published.length}`);
+  if (new Set(cards.map((c) => c.code)).size !== cards.length) problems.push('index.html: a shelf code is used twice');
+  // The plate on the machine states the count too. It is a picture inside the model.
+  const model = path.join(dist, 'models', 'machine.glb');
+  if (drawn.plate?.count !== published.length) problems.push(`The plate on the machine was not drawn for ${published.length} works. Run: npm run cans`);
+  else if (!fs.existsSync(model)) problems.push('models/machine.glb is missing');
+  else {
+    const glb = fs.readFileSync(model);
+    const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8'));
+    const view = json.bufferViews[json.images?.find((i) => i.name === 'Serial')?.bufferView];
+    const start = 20 + glb.readUInt32LE(12) + 8 + (view?.byteOffset ?? 0);
+    if (!view || sha(glb.subarray(start, start + view.byteLength)) !== drawn.plate.sha256) problems.push(`models/machine.glb: the plate is not the one drawn for ${published.length} works. Run: npm run cans`);
+  }
+  // The count the page states is the number of published projects.
+  if (/\{count\}/i.test(html)) problems.push('index.html: the project count was not filled in');
+  const stated = html.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '';
+  const wrong = Array.from({ length: 100 }, (_, n) => n).filter((n) => n !== published.length && hasWords(stated.toLowerCase(), `${countWord(n)} projects`));
+  if (wrong.length) problems.push(`index.html: the description says "${countWord(wrong[0])} projects", there are ${published.length}`);
+
+  return [...new Set(problems)];
+}
+
+/** Copies a clean build, plants one leak at a time, and expects each to be caught. */
+function selfTest(dist, rulesSet) {
+  const clean = check(dist, rulesSet);
+  if (clean.length) {
+    console.error('Self-test needs a clean build to start from. Problems found:\n  ' + clean.join('\n  '));
+    return false;
+  }
+  const { withheld, text } = rulesSet;
+  const victim = withheld.find((p) => fs.existsSync(content('labels', `${p.slug}.png`)));
+  if (!victim) {
+    console.log('Self-test: every project is published, so there is nothing to leak.');
+    return true;
+  }
+  const t = text[victim.id];
+  const anyJs = (d) => walk(d).find((f) => f.endsWith('.js'));
+  const page = (d) => path.join(d, 'index.html');
+  // Ways round an exact comparison: other capitals, escapes, a key written differently.
+  const several = withheld.map((p) => text[p.id]).find((x) => /\s/.test(x.title));
+  const single = withheld.find((p) => !p.slug.includes('-'));
+  const oneWord = withheld.map((p) => text[p.id]).find((x) => !/\s/.test(x.title));
+  const accented = withheld.flatMap((p) => [text[p.id].description, text[p.id].problem, text[p.id].question]).find((s) => s && /[^\x00-\x7f]/.test(s));
+  const dodges = [];
+  if (several) {
+    dodges.push(['a title in capitals', (d) => fs.appendFileSync(page(d), `<p>${escHtml(several.title.toUpperCase())}</p>`)]);
+    dodges.push(['a title in lower case', (d) => fs.appendFileSync(anyJs(d), `\n/* ${several.title.toLowerCase()} */`)]);
+  }
+  if (oneWord) dodges.push(['a one-word title in capitals', (d) => fs.appendFileSync(page(d), `<p>${escHtml(oneWord.title.toUpperCase())}</p>`)]);
+  if (rulesSet.emptyGroups.length) dodges.push(['the name of an empty group in capitals', (d) => fs.appendFileSync(page(d), `<h3>${escHtml(rulesSet.emptyGroups[0].label.toUpperCase())}</h3>`)]);
+  if (accented) {
+    dodges.push(['copy with \\u escapes in a script', (d) => fs.appendFileSync(anyJs(d), `\nconst y="${escUnicode(accented)}";`)]);
+    dodges.push(['copy with numeric HTML escapes', (d) => fs.appendFileSync(page(d), `<p>${escNumeric(accented, false)}</p>`)]);
+  }
+  if (single) {
+    dodges.push(['a one-word slug under a spaced key', (d) => fs.appendFileSync(anyJs(d), `\nconst z={ slug: "${single.slug}" };`)]);
+    dodges.push(['a one-word slug in a list', (d) => fs.appendFileSync(anyJs(d), `\nconst w=['${single.slug}'];`)]);
+  }
+  const cases = [
+    ['title in a script', (d) => fs.appendFileSync(anyJs(d), `\n/* ${t.title} */`)],
+    ['question in index.html, HTML-escaped', (d) => fs.appendFileSync(path.join(d, 'index.html'), `<p>${escHtml(t.question)}</p>`)],
+    ['description as JSON in a script', (d) => fs.appendFileSync(anyJs(d), `\nconst x=${JSON.stringify({ description: t.description })};`)],
+    ['one sentence of the description', (d) => fs.appendFileSync(path.join(d, 'index.html'), `<!-- ${t.description.split(/(?<=[.!?])\s+/)[0]} -->`)],
+    ['card id and link', (d) => fs.appendFileSync(path.join(d, 'index.html'), `<a href="#/project/${victim.slug}">x</a>`)],
+    ['label artwork under its own name', (d) => (fs.mkdirSync(path.join(d, 'labels'), { recursive: true }), fs.copyFileSync(content('labels', `${victim.slug}.png`), path.join(d, 'labels', `${victim.slug}.png`)))],
+    ['label artwork renamed', (d) => fs.copyFileSync(content('labels', `${victim.slug}.thumb.png`), path.join(d, 'assets-renamed.png'))],
+    ['the flat print renamed', (d) => fs.copyFileSync(content('labels', `${victim.slug}.flat.webp`), path.join(d, 'flat-renamed.webp'))],
+    ['label artwork inlined from the middle of the file', (d) => {
+      const data = fs.readFileSync(content('labels', `${victim.slug}.png`));
+      const mid = Math.floor(data.length / 6) * 3;
+      fs.appendFileSync(path.join(d, 'index.html'), `<!-- ${data.subarray(mid - 300, mid + 300).toString('base64')} -->`);
+    }],
+    ['a published project under another code', (d) => fs.writeFileSync(path.join(d, 'index.html'), fs.readFileSync(path.join(d, 'index.html'), 'utf8').replace(/data-code="A1"/, 'data-code="D5"'))],
+    ['the model with another plate', (d) => { const f = path.join(d, 'models', 'machine.glb'); const b = fs.readFileSync(f); const at = b.indexOf(Buffer.from('IDAT'), b.lastIndexOf(Buffer.from([0x89, 0x50, 0x4e, 0x47]))); b[at + 40] ^= 0xff; fs.writeFileSync(f, b); }],
+    ['a published label replaced by another', (d) => {
+      const [a, b] = rulesSet.published;
+      fs.copyFileSync(content('labels', `${b.slug}.png`), path.join(d, 'labels', `${a.slug}.png`));
+    }],
+    ['label artwork inlined as a data URL', (d) => fs.appendFileSync(path.join(d, 'index.html'), `<img src="data:image/png;base64,${fs.readFileSync(content('labels', `${victim.slug}.thumb.png`)).toString('base64')}">`)],
+  ];
+  if (fs.existsSync(content('cans', `${victim.slug}.webp`))) {
+    cases.push(['can picture renamed', (d) => fs.copyFileSync(content('cans', `${victim.slug}.webp`), path.join(d, 'x.webp'))]);
+    cases.push(['turning strip under its own name', (d) => (fs.mkdirSync(path.join(d, 'cans'), { recursive: true }), fs.copyFileSync(content('cans', `${victim.slug}.turn.webp`), path.join(d, 'cans', `${victim.slug}.turn.webp`)))]);
+  }
+  if (fs.existsSync(content('wraps', `${victim.slug}.svg`))) cases.push(['artwork (SVG) renamed', (d) => fs.copyFileSync(content('wraps', `${victim.slug}.svg`), path.join(d, 'art.svg'))]);
+  // A project that is only announced: what it will say, its page and its flat print stay out.
+  const held = rulesSet.soon[0];
+  if (held) {
+    const h = text[held.id];
+    const first = rulesSet.published.find((p) => !p.comingSoon);
+    if (h.question) cases.push(['the question of an announced project', (d) => fs.appendFileSync(page(d), `<p>${escHtml(h.question)}</p>`)]);
+    if (h.description) cases.push(['the description of an announced project, as JSON', (d) => fs.appendFileSync(anyJs(d), `\nconst v=${JSON.stringify({ description: h.description })};`)]);
+    if (h.problem) cases.push(['one sentence of an announced project', (d) => fs.appendFileSync(page(d), `<!-- ${h.problem.split(/(?<=[.!?])\s+/)[0]} -->`)]);
+    const fact = strings(h.facts ?? {}).find((f) => f.length >= 12);
+    if (fact) cases.push(['an ingredient of an announced project', (d) => fs.appendFileSync(page(d), `<dd>${escHtml(fact)}</dd>`)]);
+    cases.push(['a link to the page of an announced project', (d) => fs.appendFileSync(page(d), `<a href="#/project/${held.slug}">x</a>`)]);
+    cases.push(['a flat print of an announced project', (d) => fs.copyFileSync(content('labels', `${first.slug}.flat.webp`), path.join(d, 'labels', `${held.slug}.flat.webp`))]);
+    cases.push(['a link in the card of an announced project', (d) => fs.writeFileSync(page(d), fs.readFileSync(page(d), 'utf8').replace(new RegExp(`(id="can-${held.slug}"[\\s\\S]*?<h4 class="card-title">)`), '$1<a href="#x">x</a>'))]);
+    if (fs.existsSync(content('wraps', `${held.slug}.svg`))) cases.push(['the artwork (SVG) of an announced project', (d) => fs.copyFileSync(content('wraps', `${held.slug}.svg`), path.join(d, 'soon.svg'))]);
+  }
+  cases.push(...dodges);
+  cases.push(['a published project removed', (d) => fs.writeFileSync(path.join(d, 'index.html'), fs.readFileSync(path.join(d, 'index.html'), 'utf8').replace(/<li class="card[^"]*" id="can-/, '<li class="gone" id="x-'))]);
+
+  let ok = true;
+  for (const [name, plant] of cases) {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-dist-'));
+    try {
+      fs.cpSync(dist, tmp, { recursive: true });
+      plant(tmp);
+      const found = check(tmp, rulesSet);
+      console.log(`  ${found.length ? 'caught' : 'MISSED'}  ${name}${found.length ? `  (${found.length} finding${found.length > 1 ? 's' : ''})` : ''}`);
+      if (!found.length) ok = false;
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+  return ok;
+}
+
+const args = process.argv.slice(2);
+const self = args.includes('--self-test');
+const dist = path.resolve(root, args.find((a) => !a.startsWith('--')) ?? 'dist');
+const rulesSet = loadRules();
+
+if (self) {
+  console.log(`check-dist self-test, planting leaks of ${rulesSet.withheld.length ? 'an unpublished project' : 'nothing'} into copies of ${path.relative(root, dist) || dist}:`);
+  const ok = selfTest(dist, rulesSet);
+  console.log(ok ? 'Self-test passed: every planted leak was caught.' : 'Self-test FAILED.');
+  process.exit(ok ? 0 : 1);
+}
+
+const problems = check(dist, rulesSet);
+for (const note of rulesSet.notes) console.log(`note: ${note}`);
+if (problems.length) {
+  console.error(`check-dist: ${problems.length} problem${problems.length > 1 ? 's' : ''} in ${path.relative(root, dist) || dist}`);
+  for (const p of problems) console.error('  ' + p);
+  process.exit(1);
+}
+console.log(
+  `check-dist: ${walk(dist).length} files, ${rulesSet.published.length} published projects present, nothing from the ${rulesSet.withheld.length} unpublished ones${rulesSet.soon.length ? `, ${rulesSet.soon.length} only announced` : ''} (${rulesSet.rules.length} text patterns, ${rulesSet.pictures.length} pictures).`,
+);

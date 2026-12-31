@@ -1,0 +1,38 @@
+{
+  "name": "vending-portfolio",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "build": "vite build && node scripts/check-dist.mjs",
+    "preview": "vite preview",
+    "cans": "node scripts/make-cans.mjs",
+    "pictures": "node scripts/prerender-cans.mjs",
+    "outlines": "node scripts/make-outlines.mjs",
+    "check:content": "node scripts/make-cans.mjs --check",
+    "check:dist": "node scripts/check-dist.mjs",
+    "check:select": "node scripts/check-select.mjs",
+    "check:close": "node scripts/check-close.mjs",
+    "models": "node scripts/compress-models.mjs"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/three": "0.188.0",
+    "meshoptimizer": "1.1.1",
+    "opentype.js": "1.3.4",
+    "qrcode-generator": "1.4.4",
+    "sharp": "0.35.6",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  },
+  "description": "A portfolio site in the shape of a vending machine in a desert at night. Every can is a project.",
+  "license": "MIT"
+}

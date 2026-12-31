@@ -1,0 +1,588 @@
+/* Controls: one set of parts for the whole site.
+ *
+ * Everything a visitor can press is one of four parts, all cut from the same
+ * unlit plate, the same size, with the same lettering:
+ *
+ *   key    a plate with a lamp strip along its lower edge   (.ctl and the list below)
+ *   link   a legend with no plate, the strip is its underline
+ *   tab    the ring pull of a can, which always means "close"
+ *   corner the lifted corner of a label, which means "peel me"
+ *
+ * Some keys are not elements of their own but the visible key on a larger
+ * target (a card, the back of a label): the target's states drive them.
+ *
+ * Light means one of two things and nothing else: this is the one that is on
+ * (selected), or this can be pressed right now (pointer over it). At rest
+ * nothing glows.
+ *
+ * Every part has the same five states, defined once here:
+ *   rest, over (pointer), down (pressed), focus (keyboard), off (unavailable)
+ * and keys have a sixth, lit (selected).
+ *
+ * To restyle the site's controls, change the tokens. A surface that is not the
+ * night (the paper sheet) only overrides tokens; see `.sheet` below.
+ */
+:root {
+  /* size: one height, which is also the smallest target for a finger */
+  --ctl-size: 44px;
+  --ctl-pad: 16px;
+  --ctl-gap: 10px;
+  --ctl-radius: 3px;
+  /* lettering */
+  --ctl-font: 600 12px/1 var(--mono);
+  --ctl-track: 0.1em;
+  /* small printed legends that are not controls: aisle numbers, hints, codes */
+  --legend-font: 500 12px/1.5 var(--mono);
+  --legend-track: 0.12em;
+  /* material: an unlit plate and what is stamped on it */
+  --ctl-plate: #090d15;
+  --ctl-plate-over: #111827;
+  --ctl-plate-down: #05080e;
+  --ctl-edge: rgba(233, 239, 248, 0.22);
+  --ctl-edge-over: rgba(233, 239, 248, 0.5);
+  --ctl-legend: #b1bed2;
+  --ctl-legend-over: var(--ink);
+  --ctl-legend-off: #75829a;
+  /* light: the strip, and the legend when the part is on */
+  --ctl-lamp: var(--cyan);
+  --ctl-legend-lit: var(--cyan);
+  --ctl-lamp-rest: rgba(233, 239, 248, 0.13);
+  --ctl-focus: var(--cyan);
+  --ctl-time: 0.16s;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ctl-focus);
+  outline-offset: 3px;
+}
+
+/* ---- key ---- */
+
+:where(.ctl, .chip, .modes a, .key, .card-cta, .problem-cta, .sheet-nav button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ctl-gap);
+  min-width: var(--ctl-size);
+  min-height: var(--ctl-size);
+  margin: 0;
+  padding: 0 var(--ctl-pad);
+  border: 1px solid var(--ctl-edge);
+  border-radius: var(--ctl-radius);
+  background: var(--ctl-plate);
+  box-shadow: inset 0 -2px 0 var(--ctl-lamp-rest);
+  color: var(--ctl-legend);
+  font: var(--ctl-font);
+  letter-spacing: var(--ctl-track);
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--ctl-time) ease,
+    border-color var(--ctl-time) ease,
+    background-color var(--ctl-time) ease,
+    box-shadow var(--ctl-time) ease,
+    translate 0.08s ease;
+}
+
+/* over: the strip comes half on, to say "this one can be pressed" */
+@media (hover: hover) {
+  :where(.ctl, .chip, .modes a, .key, .sheet-nav button):hover,
+  .card:hover .card-cta,
+  .problem:hover .problem-cta {
+    border-color: var(--ctl-edge-over);
+    background: var(--ctl-plate-over);
+    box-shadow:
+      inset 0 -2px 0 color-mix(in srgb, var(--ctl-lamp) 70%, transparent),
+      0 8px 16px -12px var(--ctl-lamp);
+    color: var(--ctl-legend-over);
+  }
+}
+
+/* lit: the one that is on */
+:where(.ctl, .chip, .modes a, .key):where([aria-current], [aria-pressed='true'], .is-lit),
+.card:has(.card-title a:focus-visible) .card-cta,
+.problem:focus-visible .problem-cta {
+  border-color: color-mix(in srgb, var(--ctl-lamp) 55%, transparent);
+  background: color-mix(in srgb, var(--ctl-lamp) 8%, var(--ctl-plate));
+  box-shadow:
+    inset 0 -2px 0 var(--ctl-lamp),
+    0 8px 18px -10px var(--ctl-lamp);
+  color: var(--ctl-legend-lit);
+  /* The legend is backlit, faintly. */
+  text-shadow: 0 0 9px color-mix(in srgb, var(--ctl-lamp) 55%, transparent);
+}
+
+/* down: the plate goes in */
+:where(.ctl, .chip, .modes a, .key, .sheet-nav button):active,
+.card:active .card-cta,
+.problem:active .problem-cta {
+  background: var(--ctl-plate-down);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.7),
+    inset 0 -1px 0 color-mix(in srgb, var(--ctl-lamp) 70%, transparent);
+  translate: 0 1px;
+}
+
+/* off: stamped but not wired */
+:where(.ctl, .chip, .modes a, .key, .sheet-nav button):where(:disabled, [aria-disabled]:not([aria-disabled='false'])),
+.problem:disabled .problem-cta {
+  border-style: dashed;
+  border-color: var(--ctl-edge);
+  background: transparent;
+  box-shadow: none;
+  color: var(--ctl-legend-off);
+  cursor: not-allowed;
+  translate: none;
+}
+
+a:where([aria-disabled]:not([aria-disabled='false'])) {
+  pointer-events: none;
+}
+
+/* ---- the mode switch: two keys on one housing, one of them lit ---- */
+
+.modes {
+  display: flex;
+}
+
+html:not(.js) .modes {
+  display: none;
+}
+
+.modes a {
+  padding-inline: 14px;
+}
+
+.modes a:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.modes a + a {
+  margin-left: -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+/* The lit key's edge lies over its neighbour's. */
+.modes a[aria-current],
+.modes a:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- link: a legend with no plate ---- */
+
+:where(.lnk, .links a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ctl-size);
+  padding: 0 8px;
+  color: var(--ctl-legend);
+  font: var(--ctl-font);
+  letter-spacing: var(--ctl-track);
+  text-transform: uppercase;
+  text-decoration: underline 1px transparent;
+  text-underline-offset: 7px;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--ctl-time) ease,
+    text-decoration-color var(--ctl-time) ease;
+}
+
+/* Links inside running text keep the text's own size and always show their strip. */
+:where(.contact-list a, .sheet-link a, .card-more a) {
+  color: inherit;
+  text-decoration: underline 1px color-mix(in srgb, currentColor 55%, transparent);
+  text-underline-offset: 0.22em;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--ctl-time) ease,
+    text-decoration-color var(--ctl-time) ease;
+}
+
+@media (hover: hover) {
+  :where(.lnk, .links a, .contact-list a, .sheet-link a, .card-more a):hover {
+    color: var(--ctl-legend-over);
+    text-decoration-color: var(--ctl-lamp);
+  }
+}
+
+:where(.lnk, .links a, .contact-list a, .sheet-link a, .card-more a):active {
+  color: var(--ctl-legend-lit);
+  text-decoration-color: var(--ctl-lamp);
+}
+
+:where(.lnk, .links a):where([aria-current], .is-lit) {
+  color: var(--ctl-legend-lit);
+  text-decoration-color: var(--ctl-lamp);
+}
+
+:where(.lnk, .links a, .contact-list a, .sheet-link a, .card-more a):where([aria-disabled]:not([aria-disabled='false'])) {
+  color: var(--ctl-legend-off);
+  text-decoration-style: dashed;
+  text-decoration-color: currentColor;
+  cursor: not-allowed;
+}
+
+/* ---- tab: the ring pull, which closes ----
+   Bare aluminium, so it reads on the night and on paper alike. It does not
+   glow. The ring end carries the cross; the word is stamped beside it. */
+
+:where(.tab, .detail-close, .about-close) {
+  --tab-face: linear-gradient(168deg, #f1f3f6, #c0c7d0 52%, #8d96a2);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: var(--ctl-size);
+  min-height: var(--ctl-size);
+  padding: 0 16px 0 8px;
+  border: 0;
+  /* The ring end is round, the rivet end is not. */
+  border-radius: calc(var(--ctl-size) / 2) 11px 11px calc(var(--ctl-size) / 2);
+  background: var(--tab-face);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -2px 3px rgba(20, 26, 34, 0.4),
+    0 2px 0 #59616c,
+    0 8px 16px rgba(0, 0, 0, 0.5);
+  color: #141a22;
+  font: var(--ctl-font);
+  font-weight: 700;
+  letter-spacing: var(--ctl-track);
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    filter var(--ctl-time) ease,
+    box-shadow var(--ctl-time) ease,
+    translate 0.08s ease,
+    rotate 0.2s var(--ease);
+}
+
+/* The hole of the ring, with the cross in it. */
+:where(.tab, .detail-close, .about-close)::before {
+  content: '';
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background:
+    linear-gradient(45deg, transparent 44%, #dfe4ea 44% 56%, transparent 56%) center / 12px 12px no-repeat,
+    linear-gradient(-45deg, transparent 44%, #dfe4ea 44% 56%, transparent 56%) center / 12px 12px no-repeat,
+    #0a0e15;
+  box-shadow:
+    inset 0 2px 3px #000,
+    0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+@media (hover: hover) {
+  :where(.tab, .detail-close, .about-close):hover {
+    filter: brightness(1.1);
+    box-shadow:
+      inset 0 1px 0 #fff,
+      inset 0 -2px 3px rgba(20, 26, 34, 0.4),
+      0 3px 0 #59616c,
+      0 14px 22px rgba(0, 0, 0, 0.6);
+  }
+}
+
+/* The tab lifts under the pointer, as if a nail had got under it. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :where(.tab, .detail-close, .about-close):hover {
+    rotate: -3deg;
+    translate: 0 -1px;
+  }
+}
+
+:where(.tab, .detail-close, .about-close):active {
+  filter: brightness(0.9);
+  box-shadow:
+    inset 0 2px 4px rgba(20, 26, 34, 0.55),
+    0 0 0 #59616c,
+    0 2px 4px rgba(0, 0, 0, 0.5);
+  rotate: none;
+  translate: 0 2px;
+}
+
+:where(.tab, .detail-close, .about-close):disabled {
+  filter: brightness(0.55) saturate(0.6);
+  box-shadow: none;
+  cursor: not-allowed;
+  rotate: none;
+  translate: none;
+}
+
+/* ---- corner: the lifted corner of a label ----
+   Stands under a can in the hand. A small piece of the label with one corner
+   coming away, and a line of small print. */
+
+.pull-button {
+  --ctl-legend: var(--paper);
+  --ctl-legend-over: #fff;
+  position: fixed;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--ctl-size);
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--ctl-legend);
+  font: var(--ctl-font);
+  letter-spacing: var(--ctl-track);
+  text-transform: uppercase;
+  text-decoration: underline 1px transparent;
+  text-underline-offset: 7px;
+  /* The scene behind is not always dark. */
+  text-shadow:
+    0 0 2px #03060f,
+    0 1px 10px #03060f;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--ctl-time) ease,
+    text-decoration-color var(--ctl-time) ease;
+}
+
+/* Beside a wide machine the hint would land on the PICK UP legend of the bay
+   behind the can. It sits a little lower, between the bay and the vent. */
+html:not(.stacked) .pull-button {
+  margin-top: 5.6vh;
+}
+
+.pull-corner {
+  --lift: 36%;
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 22px;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.7));
+}
+
+/* The label, less the corner that has come away. */
+.pull-corner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 1px;
+  background:
+    linear-gradient(var(--orange) 0 0) 4px 5px / 9px 2px no-repeat,
+    linear-gradient(var(--navy) 0 0) 4px 10px / 15px 2px no-repeat,
+    var(--paper);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--lift) * 1.36), calc(100% - var(--lift)) 100%, 0 100%);
+  transition: clip-path 0.25s var(--ease);
+}
+
+/* Its underside, folded back over the label. */
+.pull-corner::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--lift);
+  height: calc(var(--lift) * 1.36);
+  background: linear-gradient(315deg, #8d96a2, #eef1f4 70%);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  transform-origin: 0 0;
+  transition:
+    width 0.25s var(--ease),
+    height 0.25s var(--ease);
+}
+
+@media (hover: hover) {
+  .pull-button:hover {
+    color: var(--ctl-legend-over);
+    text-decoration-color: var(--orange);
+  }
+
+  /* The corner comes further away. Under reduced motion it does so at once. */
+  .pull-button:hover .pull-corner {
+    --lift: 52%;
+  }
+}
+
+.pull-button:active {
+  color: #fff;
+  text-decoration-color: var(--orange);
+}
+
+.pull-button:active .pull-corner {
+  --lift: 64%;
+}
+
+.pull-button:disabled {
+  color: var(--ctl-legend-off);
+  cursor: not-allowed;
+}
+
+.pull-button:disabled .pull-corner {
+  --lift: 0%;
+  filter: grayscale(1) brightness(0.6);
+}
+
+/* The corner breathes, to show which way the label goes. */
+@media (prefers-reduced-motion: no-preference) {
+  .pull-button:not(:hover, :active, :disabled) .pull-corner::after {
+    animation: corner-lift 2.4s var(--ease) infinite;
+  }
+}
+
+@keyframes corner-lift {
+  50% {
+    transform: scale(1.22);
+  }
+}
+
+/* ---- legends: small print that is not a control ---- */
+
+:where(.legend, .hud-hint, .hud-note, .aisle-no, .aisle-count, .card-code, .filter-count, .readout-empty, .readout-code, .contact-list span, .about h2, .contact h2) {
+  font: var(--legend-font);
+  letter-spacing: var(--legend-track);
+  text-transform: uppercase;
+}
+
+/* ---- the paper sheet: the same parts, printed in the label's ink ---- */
+
+.sheet,
+.problem {
+  --ctl-plate: transparent;
+  --ctl-plate-over: rgba(19, 36, 74, 0.07);
+  --ctl-plate-down: rgba(19, 36, 74, 0.16);
+  --ctl-edge: rgba(19, 36, 74, 0.45);
+  --ctl-edge-over: var(--navy);
+  --ctl-legend: var(--navy);
+  --ctl-legend-over: var(--navy);
+  --ctl-legend-lit: var(--navy);
+  --ctl-legend-off: #7d7f86;
+  --ctl-lamp: var(--orange);
+  --ctl-lamp-rest: rgba(19, 36, 74, 0.2);
+  --ctl-focus: var(--navy);
+}
+
+/* The main key on paper is painted in the label's navy, as the machine's is in
+   orange. On the back of a label the whole sheet is the target, so this key is
+   only as tall as its legend needs: a label in the hand can be small. */
+.problem-cta {
+  --ctl-plate: var(--navy);
+  --ctl-plate-over: #1d3670;
+  --ctl-plate-down: #0c1832;
+  --ctl-edge: var(--navy);
+  --ctl-edge-over: var(--navy);
+  --ctl-legend: var(--paper);
+  --ctl-legend-over: #fff;
+  --ctl-legend-lit: #fff;
+  --ctl-lamp: var(--paper);
+  --ctl-lamp-rest: rgba(244, 236, 216, 0.25);
+  min-height: 0;
+  padding: 10px 14px 11px;
+}
+
+/* On paper nothing glows: over and held, the navy only deepens. */
+.problem:hover .problem-cta,
+.problem:focus-visible .problem-cta {
+  background: var(--ctl-plate-over);
+  box-shadow: inset 0 -2px 0 var(--ctl-lamp-rest);
+  text-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.ctl, .chip, .modes a, .key, .sheet-nav button, .tab, .detail-close, .about-close):active,
+  .card:active .card-cta,
+  .problem:active .problem-cta {
+    translate: none;
+  }
+}
+
+/* Forced colours: plates and lamps are drawn with shadows, which are dropped. */
+@media (forced-colors: active) {
+  :where(.ctl, .chip, .modes a, .key):where([aria-current], [aria-pressed='true'], .is-lit) {
+    outline: 2px solid Highlight;
+    outline-offset: -4px;
+  }
+
+  :where(.tab, .detail-close, .about-close)::before {
+    display: none;
+  }
+}
+
+/* ---- close ----
+   The way out of a project and of the About panel is written in the screen's
+   own hand: cyan type in a thin frame on a dark ground, reversed under the
+   pointer like the chosen row of the screen. The dark ground is its own, so it
+   reads the same over the night and beside a cream label. */
+.detail-close,
+.about-close {
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 14px 0 12px;
+  border: 1px solid color-mix(in srgb, var(--cyan) 50%, transparent);
+  border-radius: 2px;
+  background: rgba(3, 9, 18, 0.86);
+  box-shadow: 0 0 0 1px rgba(3, 9, 18, 0.5);
+  color: var(--cyan);
+  font: 500 12px/1 var(--mono);
+  letter-spacing: 0.16em;
+  filter: none;
+  rotate: none;
+  translate: none;
+}
+
+.detail-close::before,
+.about-close::before {
+  width: 11px;
+  height: 11px;
+  border-radius: 0;
+  background:
+    linear-gradient(45deg, transparent 44%, currentColor 44% 56%, transparent 56%),
+    linear-gradient(-45deg, transparent 44%, currentColor 44% 56%, transparent 56%);
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .detail-close:hover,
+  .about-close:hover {
+    border-color: #b5e8f0;
+    background: #b5e8f0;
+    box-shadow: none;
+    color: #04121a;
+    filter: none;
+    rotate: none;
+    translate: none;
+  }
+}
+
+.detail-close:focus-visible,
+.about-close:focus-visible {
+  border-color: #b5e8f0;
+  background: #b5e8f0;
+  color: #04121a;
+}
+
+.detail-close:active,
+.about-close:active {
+  border-color: #6fc4d4;
+  background: #6fc4d4;
+  box-shadow: none;
+  color: #04121a;
+  filter: none;
+  translate: 0 1px;
+}
+
+.detail-close:disabled,
+.about-close:disabled {
+  border-style: dashed;
+  background: rgba(3, 9, 18, 0.86);
+  color: rgba(154, 171, 196, 0.62);
+  filter: none;
+}

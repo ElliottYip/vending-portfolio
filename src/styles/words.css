@@ -1,0 +1,115 @@
+/* The page's words beside the machine on a wide window. The window is divided
+   on its golden lines: the cabinet stands on the right-hand one (61.8%
+   across, see `stop` in src/three/camera.ts) and the words take the column
+   that ends on the other. The tagline sits above the lower golden line down
+   the window and the invitation hangs from it, so the two read as one block.
+   A can's own words stand in for that block, from its top down. */
+@media (min-width: 721px) {
+  html.webgl:not(.stacked) {
+    --col-left: 14.6vw;
+    --col-right: 61.8vw;
+    /* The cabinet is as tall as four fifths of the window, so on a window
+       taller than 1080 it grows and the words grow with it: one page pixel
+       at 1080 high, more above. Below that the small print keeps its size. */
+    --u: max(1px, 100vh / 1080);
+  }
+
+  html.webgl:not(.stacked) .hud-tagline {
+    left: var(--col-left);
+    right: var(--col-right);
+    top: auto;
+    /* Down with the picture (`Stop.drop` in src/three/camera.ts; the page sets --drop). */
+    bottom: calc(44vh - var(--drop, 0px));
+    max-width: 16ch;
+    /* 2.75vw at 1728 by 1080 is 4.4vh: never larger against the cabinet than there. */
+    font-size: max(26px, min(2.75vw, 4.4vh));
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+    transition: opacity 0.16s ease 0.06s;
+  }
+
+  html.webgl:not(.stacked) .readout {
+    left: var(--col-left);
+    right: var(--col-right);
+    top: calc(61.8vh + var(--drop, 0px));
+    transform: none;
+    max-width: none;
+  }
+
+  /* A hairline between the two, as long as the code column is wide: the eye goes from the tagline down to what to do. */
+  html.webgl:not(.stacked) .readout::before {
+    content: '';
+    display: block;
+    width: calc(34 * var(--u));
+    height: 1px;
+    margin-bottom: calc(22 * var(--u));
+    background: var(--cyan);
+    opacity: 0.7;
+    animation: words-in 0.16s ease 0.06s both;
+  }
+
+  html.webgl:not(.stacked) .readout-empty {
+    max-width: 26ch;
+    font-size: calc(13 * var(--u));
+    line-height: 1.7;
+    letter-spacing: 0.14em;
+    animation: words-in 0.16s ease 0.06s both;
+  }
+
+  html.webgl:not(.stacked) .readout-code {
+    font-size: calc(12 * var(--u));
+  }
+
+  /* A can's name is a headline of the tagline's own size, on one line or two. */
+  html.webgl:not(.stacked) .readout-title {
+    margin-top: calc(14 * var(--u));
+    font-size: max(26px, min(2.75vw, 4.4vh));
+    line-height: 1.06;
+  }
+
+  html.webgl:not(.stacked) .readout-question {
+    margin-top: calc(18 * var(--u));
+    max-width: 22ch;
+    font-size: clamp(18px, min(1.62vw, 2.9vh), calc(25 * var(--u)));
+    line-height: 1.32;
+  }
+
+  /* Only announced: the one word stays in the code line's voice. */
+  html.webgl:not(.stacked) .readout.is-soon .readout-question {
+    font-size: calc(12 * var(--u));
+    line-height: 1.35;
+  }
+
+  html.webgl:not(.stacked) .readout-hint {
+    margin-top: calc(28 * var(--u));
+    font-size: calc(12 * var(--u));
+  }
+
+  /* While a can is pointed at or chosen, its words take the tagline's place:
+     the tagline, the hairline and the invitation go, and the can's code line
+     starts where the tagline's first line did (--words-top, set by the page).
+     One goes out before the other is in, quickly. */
+  html.webgl:not(.stacked):has(#readout-body:not([hidden])) .hud-tagline {
+    opacity: 0;
+    transition: opacity 0.1s ease;
+  }
+
+  html.webgl:not(.stacked):has(#readout-body:not([hidden])) .readout {
+    top: var(--words-top, 31.8vh);
+  }
+
+  html.webgl:not(.stacked):has(#readout-body:not([hidden])) .readout::before {
+    display: none;
+  }
+
+  html.webgl:not(.stacked) .readout-body {
+    animation: words-in 0.16s ease 0.08s both;
+  }
+
+  @keyframes words-in {
+    from {
+      opacity: 0;
+    }
+  }
+}

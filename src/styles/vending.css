@@ -1,0 +1,110 @@
+/* Vending mode: the scroll track and the HUD that sticks inside it. */
+main > .track {
+  display: none;
+  height: 100vh;
+  pointer-events: none;
+}
+
+.webgl.mode-vending .track {
+  display: block;
+}
+
+.hud {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  font-family: var(--mono);
+}
+
+.hud-tagline {
+  position: absolute;
+  /* In the space to the machine's left, as it stands in the front view. */
+  left: clamp(20px, 3vw, 56px);
+  top: 46%;
+  max-width: min(17ch, calc(var(--machine-left, 30vw) - clamp(20px, 3vw, 56px) - 24px));
+  font: 500 clamp(20px, 2.1vw, 30px) / 1.18 var(--sans);
+  letter-spacing: -0.01em;
+  /* Fades in over the last steps of the walk. */
+  opacity: var(--arrive, 0);
+  text-wrap: balance;
+}
+
+/* No room beside the machine on a narrow window: it steps aside on arrival. */
+.stacked.at-machine .hud-tagline {
+  opacity: 0;
+}
+
+.hud-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(30px + var(--safe-bottom));
+  transform: translateX(-50%);
+  color: var(--dim);
+  white-space: nowrap;
+  text-decoration: none;
+  /* The track lets the pointer through to the machine. The link is for the keyboard. */
+  pointer-events: none;
+}
+
+/* Shown while it has focus, even where it would have faded or is still held back. */
+.hud-hint:focus-visible {
+  opacity: 1 !important;
+  animation: none;
+}
+
+.hud-hint::after {
+  content: '';
+  display: block;
+  width: 1px;
+  height: 26px;
+  margin: 10px auto 0;
+  background: linear-gradient(var(--dim), transparent);
+  animation: hint 1.8s ease-in-out infinite;
+}
+
+@keyframes hint {
+  50% {
+    transform: translateY(8px);
+    opacity: 0.3;
+  }
+}
+
+.hud-note {
+  position: absolute;
+  left: 50%;
+  top: calc(72px + var(--safe-top));
+  transform: translateX(-50%);
+  max-width: min(46ch, calc(100vw - 32px));
+  text-align: center;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+
+.hud-note:empty {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .hud-tagline {
+    left: 20px;
+    right: 20px;
+    top: auto;
+    bottom: 17vh;
+    max-width: none;
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-hint {
+    display: none;
+  }
+}
+
+/* While a can is in hand or the sign is being read, the rest steps aside. */
+.inspecting .hud,
+.about-open .hud {
+  visibility: hidden;
+}

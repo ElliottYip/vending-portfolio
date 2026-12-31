@@ -1,0 +1,22 @@
+{
+  "name": "Your Name",
+  "neon": ["Your Name", "Portfolio"],
+  "tagline": "Small, useful software. Twelve made-up projects, kept cold.",
+  "title": "Your Name — a portfolio in a vending machine",
+  "description": "Your Name makes small, useful software. {Count} sample projects, kept in a vending machine.",
+  "about": [
+    "This is where you say who you are. I’m Your Name, a made-up person who builds small, useful software and likes naming things after snacks.",
+    "Everything on this page comes from two files, content/site.json and content/projects.json. Change them and the machine, the neon sign and the cans change with them."
+  ],
+  "contact": [
+    { "label": "Email", "value": "hello@example.com", "href": "mailto:hello@example.com" },
+    { "label": "GitHub", "value": "github.com/your-name", "href": "https://github.com/your-name" },
+    { "label": "Elsewhere", "value": "example.com", "href": "https://example.com" }
+  ],
+  "qr": { "url": "https://example.com", "caption": "example.com" },
+  "groups": {
+    "apps": { "label": "Apps", "neon": "blue" },
+    "tools": { "label": "Developer tools", "neon": "cyan" },
+    "play": { "label": "Play & design", "neon": "amber" }
+  }
+}

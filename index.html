@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#03060f" />
+    <title>%site.title%</title>
+    <meta name="description" content="%site.description%" />
+    <!-- No icon yet. This stops the browser asking the server for one. -->
+    <link rel="icon" href="data:," />
+    <!--@boot-->
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#collection">%nav.skip%</a>
+
+    <header class="bar">
+      <!-- The name is on the machine's own sign and in the page's title. Here it is for screen readers and search engines; the Vending key leads home. -->
+      <h1 class="sr-only">%site.name%</h1>
+      <!-- Mode switch. Hidden without JavaScript, where only the collection exists. -->
+      <nav class="modes" aria-label="%modes.label%">
+        <a href="#/" data-mode="vending">%modes.vending%</a>
+        <a href="#/collection" data-mode="collection">%modes.collection%</a>
+      </nav>
+      <nav class="links" aria-label="%site.name%">
+        <a href="#about">%nav.about%</a>
+        <a href="#contact">%nav.contact%</a>
+      </nav>
+    </header>
+
+    <!-- One shared canvas for every mode. -->
+    <div class="stage" id="stage" aria-hidden="true"><canvas id="scene"></canvas></div>
+
+    <main>
+      <!-- Vending mode: a tall, empty track. Native scroll through it walks the camera
+           up to the machine, and ends there. -->
+      <section class="track" id="vending" aria-label="%modes.vending%">
+        <div class="hud">
+          <p class="hud-tagline" id="hud-tagline">%site.tagline%</p>
+          <!-- What the neon sign beside the walk says. The sign itself is in the 3D picture. -->
+          <p class="sr-only">%site.sign%.</p>
+          <!-- A link, so the keyboard can walk up in one step. It looks like the plain line it was. -->
+          <a class="hud-hint" id="hud-hint" href="#/order">%vending.scrollHint%</a>
+          <p class="hud-note" id="hud-note" role="status"></p>
+        </div>
+      </section>
+
+      <!-- The machine's console, live once the walk has reached the machine. The
+           list lies exactly over the 3D screen, as real text, and the readout
+           beside the machine repeats the chosen project large enough to read. -->
+      <section class="console" id="order" aria-label="%order.heading%">
+        <div class="console-screen" id="order-screen">
+          <p class="console-head" aria-hidden="true"><span>%order.screenHead%</span><span id="order-count"></span></p>
+          <div class="order-list" id="order-list" role="listbox" tabindex="0" aria-label="%order.listLabel%" aria-describedby="order-keys"></div>
+          <p class="sr-only" id="order-keys">%order.keys%</p>
+        </div>
+        <div class="readout" id="readout">
+          <p class="readout-empty" id="readout-empty"><span class="help-wide">%order.help%</span><span class="help-narrow">%order.helpNarrow%</span></p>
+          <div class="readout-body" id="readout-body" hidden>
+            <p class="readout-code" id="readout-code"></p>
+            <h2 class="readout-title" id="readout-title"></h2>
+            <p class="readout-question" id="readout-question"></p>
+            <p class="readout-hint" id="readout-hint" aria-hidden="true"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Collection mode, and the whole site when WebGL or JavaScript is missing. -->
+      <section class="collection" id="collection" aria-labelledby="collection-h">
+        <header class="collection-head">
+          <h2 id="collection-h">%collection.heading%</h2>
+          <p>%collection.intro%</p>
+          <div class="filters" id="filters" role="group" aria-label="%collection.filterLabel%" hidden></div>
+          <p class="filter-count" id="filter-count" role="status"></p>
+        </header>
+        <ul class="cards" id="cards"><!--@collection--></ul>
+      </section>
+
+      <section class="about" id="about" aria-labelledby="about-h">
+        <h2 id="about-h">%about.heading%</h2>
+        <div class="about-body"><!--@about--></div>
+      </section>
+
+      <section class="contact" id="contact" aria-labelledby="contact-h">
+        <h2 id="contact-h">%contact.heading%</h2>
+        <ul class="contact-list"><!--@contact--></ul>
+      </section>
+    </main>
+
+    <dialog class="detail" id="detail" aria-labelledby="sheet-question">
+      <p class="sr-only" id="detail-status" role="status"></p>
+      <!-- Drag surface while the can is in hand. -->
+      <div class="pull" id="pull" hidden>
+        <button type="button" class="pull-button" id="pull-button">
+          <span class="pull-corner" aria-hidden="true"></span>
+          <span id="pull-text">%detail.dragHint%</span>
+        </button>
+      </div>
+      <!-- Step one: the back of the unrolled label states the problem. Pressing it opens the project. -->
+      <button type="button" class="problem" id="problem" hidden>
+        <span class="problem-code" id="problem-code"></span>
+        <span class="problem-question" id="problem-question"></span>
+        <span class="problem-text" id="problem-text"></span>
+        <span class="problem-cta">%detail.open% <span aria-hidden="true">→</span></span>
+        <span class="problem-fold" id="problem-fold" aria-hidden="true"></span>
+      </button>
+      <article class="sheet" id="sheet" hidden>
+        <!-- The label is a picture; what it says is in the list below it and in the text of the sheet. -->
+        <div class="sheet-label-wrap">
+          <img class="sheet-label" id="sheet-label" alt="" width="1440" height="700" />
+          <a class="sheet-qr" id="sheet-qr" href="%label.qr.url%" target="_blank" rel="noopener" aria-label="%label.qr.name%"></a>
+        </div>
+        <div class="sheet-body">
+          <p class="sheet-kicker"><span id="sheet-code"></span> <span id="sheet-category"></span> <span class="sheet-stage" id="sheet-stage" hidden></span></p>
+          <h2 class="sheet-question" id="sheet-question"></h2>
+          <p class="sheet-title" id="sheet-title"></p>
+          <p class="sheet-description" id="sheet-description"></p>
+          <section class="sheet-facts" id="sheet-facts" aria-labelledby="sheet-facts-h">
+            <h3 class="sr-only" id="sheet-facts-h">%label.heading%</h3>
+            <dl id="sheet-facts-list"></dl>
+          </section>
+          <p class="sheet-link" id="sheet-site-row" hidden><a id="sheet-site" target="_blank" rel="noopener"><span id="sheet-site-text"></span> <span aria-hidden="true">↗</span></a></p>
+          <p class="sheet-link" id="sheet-link-row"><a id="sheet-link" target="_blank" rel="noopener">%detail.link% <span aria-hidden="true">↗</span></a></p>
+          <nav class="sheet-nav" aria-label="%collection.heading%">
+            <button type="button" id="sheet-prev"><span aria-hidden="true">←</span> <span class="sheet-nav-name" id="sheet-prev-name"></span><span class="sr-only">%detail.prev%</span></button>
+            <button type="button" id="sheet-next"><span class="sr-only">%detail.next%</span><span class="sheet-nav-name" id="sheet-next-name"></span> <span aria-hidden="true">→</span></button>
+          </nav>
+        </div>
+      </article>
+      <button type="button" class="detail-close" id="detail-close">%detail.close%</button>
+    </dialog>
+  </body>
+</html>

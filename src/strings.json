@@ -1,0 +1,86 @@
+{
+  "modes": {
+    "label": "Ways to browse",
+    "vending": "Vending",
+    "collection": "Collection",
+    "needsWebgl": "Needs WebGL, which this browser has not made available."
+  },
+  "nav": {
+    "about": "About",
+    "contact": "Contact",
+    "skip": "Skip to the collection"
+  },
+  "vending": {
+    "scrollHint": "Scroll to walk up",
+    "loading": "Switching the machine on",
+    "failed": "The 3D machine could not start here. Every project is in the collection."
+  },
+  "order": {
+    "heading": "Project index",
+    "screenHead": "Select",
+    "pointHint": "Click to vend",
+    "chosenHint": "Press Enter, or the red button",
+    "pointHintTouch": "Tap to vend",
+    "chosenHintTouch": "Press the red button",
+    "keys": "Arrow keys choose a project. Enter or Space vends it.",
+    "help": "Pick a project on the screen, or a can on the shelf.",
+    "helpNarrow": "Pick a project from the list, or a can on the shelf.",
+    "listLabel": "Projects on the screen",
+    "vending": "Vending",
+    "pickup": "Take it from the bay",
+    "soon": "Soon",
+    "soonName": "{code} {title}, coming soon"
+  },
+  "collection": {
+    "heading": "Collection",
+    "intro": "Every can is a project. Peel a label to read what it is for.",
+    "cta": "Peel the label",
+    "filterLabel": "Filter",
+    "all": "All",
+    "open": "Source",
+    "shelf": "Shelf {row}",
+    "count": "{n} of {total}",
+    "empty": "Nothing on this shelf.",
+    "sourceLink": "Source code",
+    "aisle": "Aisle {n}",
+    "canOne": "1 can",
+    "canMany": "{n} cans",
+    "soon": "Coming soon"
+  },
+  "detail": {
+    "dragHint": "Drag the label",
+    "close": "Close",
+    "prev": "Previous",
+    "next": "Next",
+    "link": "Source code",
+    "status": {
+      "vending": "Vending {title}",
+      "ready": "{title} is in your hand. Drag the label sideways or press Enter to unroll it.",
+      "open": "{title} label unrolled. Press Enter to open the project.",
+      "readyTouch": "{title} is in your hand. Drag the label sideways to unroll it, or use the button under the can.",
+      "openTouch": "{title} label unrolled. Tap it to open the project.",
+      "sheet": "{title} project details."
+    },
+    "open": "Open the project",
+    "site": "{host}",
+    "siteName": "{title} is live at {host}. Opens in a new tab.",
+    "missing": "That project isn’t on the shelf. Here are the ones that are."
+  },
+  "label": {
+    "heading": "On the label",
+    "goesIn": "Goes in",
+    "comesOut": "Comes out",
+    "madeWith": "Made with",
+    "status": "Status"
+  },
+  "about": {
+    "heading": "About",
+    "close": "Close"
+  },
+  "contact": {
+    "heading": "Contact"
+  },
+  "dev": {
+    "pending": "Draft: not in the production build"
+  }
+}

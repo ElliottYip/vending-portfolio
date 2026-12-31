@@ -1,0 +1,9 @@
+/* One file per area, so parallel work does not collide. Order matters: base first. */
+@import './styles/base.css';
+@import './styles/vending.css';
+@import './styles/order.css';
+@import './styles/collection.css';
+@import './styles/detail.css';
+@import './styles/opening.css';
+@import './styles/controls.css';
+@import './styles/words.css';

@@ -1,0 +1,109 @@
+/*
+ * Neon tube lettering: the glass edge, the bright core, the dark section and
+ * the bloom of each letter, drawn from the custom properties that
+ * tube-text.ts sets on it.
+ *
+ * The letters are Archivo Expanded Black Italic (SIL Open Font License, see
+ * fonts/README.md), the same font the 3D sign bends its tubes along.
+ */
+@font-face {
+  font-family: "Neon Tube";
+  src: url("../fonts/archivo-expanded-black-italic-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  unicode-range: U+0020-005A, U+00C0-00DE;
+}
+
+.tube-text {
+  --tube-fill: #12232a;
+  --tube-glass: #1f7778;
+  --tube-core: #08ede7;
+  --tube-bloom: #1aaeab96;
+  --tube-halo: #2ab7a663;
+  --tube-width: max(.85px, .036em);
+  display: inline;
+  font-family: "Neon Tube", system-ui, sans-serif;
+  font-weight: 800;
+  font-synthesis: none;
+  line-height: 1.22;
+  letter-spacing: .035em;
+}
+
+.tube-text[data-tone="blue"] {
+  --tube-fill: #13202d;
+  --tube-glass: #1b5c8a;
+  --tube-core: #0ed1e9;
+  --tube-bloom: #1d92cf9e;
+  --tube-halo: #177eac66;
+}
+
+.tube-text[data-tone="red"] {
+  --tube-fill: #271a1c;
+  --tube-glass: #8f3827;
+  --tube-core: #f0511f;
+  --tube-bloom: #db562e94;
+  --tube-halo: #ab382b66;
+}
+
+.tube-text[data-tone="amber"] {
+  --tube-fill: #282016;
+  --tube-glass: #9b6725;
+  --tube-core: #e5a147;
+  --tube-bloom: #ae77369c;
+  --tube-halo: #b67f3263;
+}
+
+.tube-word { display: inline-block; white-space: nowrap; }
+.tube-word + .tube-word { margin-inline-start: .34em; }
+.tube-letter {
+  display: inline-block;
+  margin-inline-start: var(--pair-spacing, 0em);
+  opacity: calc(var(--gain) * min(1, var(--drive)));
+  filter: brightness(max(.88, var(--drive)));
+}
+
+.tube-ink {
+  position: relative;
+  display: inline-block;
+  isolation: isolate;
+  color: var(--tube-fill);
+  -webkit-text-stroke: var(--tube-width) var(--tube-glass);
+}
+
+.tube-ink::before,
+.tube-ink::after {
+  position: absolute;
+  inset: 0;
+  content: attr(data-glyph);
+  color: transparent;
+  pointer-events: none;
+}
+
+.tube-ink::before {
+  z-index: -1;
+  -webkit-text-stroke: calc(var(--tube-width) * 2.5) var(--tube-bloom);
+  filter: blur(.038em) drop-shadow(0 .01em .18em var(--tube-halo));
+  mask-image: linear-gradient(
+    var(--bend), #000 calc(var(--shadow-position) - 13%), #0004 var(--shadow-position),
+    #000 calc(var(--shadow-position) + 12%)
+  );
+}
+
+.tube-ink::after {
+  -webkit-text-stroke: var(--tube-width) var(--tube-core);
+  mask-image:
+    linear-gradient(
+      var(--bend), #000 0%, #000d calc(var(--shadow-position) - 12%),
+      #0001 calc(var(--shadow-position) - 4%), #0002 calc(var(--shadow-position) + 4%),
+      #000d calc(var(--shadow-position) + 13%), #000 100%
+    ),
+    radial-gradient(ellipse 85% 64% at var(--hot-x) var(--hot-y), #000 12%, #000e 42%, #0007 82%);
+  mask-composite: intersect;
+}
+
+@media (forced-colors: active) {
+  .tube-ink { color: CanvasText; -webkit-text-stroke: 0; }
+  .tube-ink::before,
+  .tube-ink::after { display: none; }
+}
