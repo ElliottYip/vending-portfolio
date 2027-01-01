@@ -5,13 +5,18 @@
 // one. This starts a bystander of its own (never anybody else's), then starts, uses and shuts
 // browsers through the driver beside it, and looks at the bystander after each step: still running,
 // same pages, untouched. It also checks that a script which dies without shutting its browser takes
-// that browser with it. One line per thing looked at; exits 1 if any went wrong. Needs Chrome.
-import { spawn, spawnSync } from 'node:child_process';
+// that browser with it, and the directory made for it: ended by `process.exit()`, by SIGTERM, by
+// SIGINT (sent to the script alone, not to its browser) or by an error nobody caught. A browser that
+// goes away under a script must fail what the script was waiting for, at once. A directory the
+// caller gave is left as it was. Everything here is made in a temporary directory of this check's
+// own, which must be empty at the end. One line per thing looked at; exits 1 if any went wrong.
+// Needs Chrome.
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { findBrowser, launch, sleep } from './lib/cdp.mjs';
+import { findBrowser, launch, shutdown, sleep } from './lib/cdp.mjs';
 
 let bad = 0;
 const say = (ok, name, note = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${note ? ': ' + note : ''}`); return ok; };
@@ -24,8 +29,14 @@ if (!chrome) {
   process.exit(1);
 }
 
+// A temporary directory for this check alone: what the driver makes (it follows TMPDIR) is made in
+// here, by this script and by the ones it starts, so what is left behind can be told from anybody else's.
+const room = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'vending-driver-check-'));
+process.env.TMPDIR = room;
+const left = () => fs.readdirSync(room).filter((n) => n.startsWith('vending-chrome-'));
+
 // The bystander: a headless browser of this script's own, started without the driver.
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vending-bystander-'));
+const dir = fs.mkdtempSync(path.join(room, 'bystander-'));
 const bystander = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', 'about:blank'], { stdio: 'ignore' });
 const stop = () => { try { bystander.kill('SIGKILL'); } catch {} };
 process.on('exit', stop);
@@ -64,18 +75,77 @@ try {
   say(await dies(b.pid), 'the second, shut, is gone');
   await untouched('after both are shut');
 
-  // A script that starts a browser and dies without shutting it.
+  say(left().length === 0, 'shut, they leave no directory behind', left().join(', '));
+
+  // A browser that goes away under its script: what the script was waiting for fails at once, with the reason.
+  {
+    const c = await launch({ width: 400, height: 300 });
+    const waiting = c.eval('new Promise(() => {})').then(() => 'answered', (e) => e.message);
+    await sleep(300);
+    const t = Date.now();
+    process.kill(c.pid, 'SIGKILL');
+    const said = await Promise.race([waiting, sleep(3000).then(() => 'STILL WAITING after 3 s')]);
+    say(/went away|was lost/.test(said), 'a browser that goes away fails what was waiting for it, at once', `${Date.now() - t} ms: ${said}`);
+    const then = await c.eval('1 + 1').then(() => 'answered', (e) => e.message);
+    say(/went away|was lost/.test(then), 'and what is asked of it afterwards', then);
+    await c.close();
+    await c.close();
+    say((await dies(c.pid)) && !fs.existsSync(c.profile), 'its directory goes with it, and shutting it twice over is harmless');
+    await untouched('after that');
+  }
+
+  // A directory the caller gave is the caller's.
+  {
+    const given = fs.mkdtempSync(path.join(room, 'given-'));
+    fs.writeFileSync(path.join(given, 'keep.txt'), 'mine');
+    const d = await launch({ width: 400, height: 300, profile: given });
+    await d.close();
+    say((await dies(d.pid)) && fs.readFileSync(path.join(given, 'keep.txt'), 'utf8') === 'mine', 'a directory the caller gave is still there after the browser is shut');
+    const stale = path.join(given, 'DevToolsActivePort');
+    fs.writeFileSync(stale, '1\n/devtools/browser/not-ours\n');
+    const refused = await launch({ width: 400, height: 300, profile: given }).then((x) => x.close().then(() => 'IT STARTED'), (e) => e.message);
+    say(/already holds a DevToolsActivePort/.test(refused) && fs.readFileSync(stale, 'utf8') === '1\n/devtools/browser/not-ours\n', 'one that already holds a DevToolsActivePort is refused, and the file is left as it was', refused.slice(0, 60));
+    fs.rmSync(given, { recursive: true, force: true });
+  }
+
+  // Scripts that start a browser and end without shutting it, each in its own way. Signals go to the
+  // script alone (by its pid), as a task runner stopping it would send them; its browser gets none.
   const driver = pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), 'lib/cdp.mjs')).href;
-  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `import { launch } from ${JSON.stringify(driver)}; const p = await launch({ width: 400, height: 300 }); console.log(p.pid); process.exit(3);`], { encoding: 'utf8' });
-  const orphan = Number(child.stdout.trim());
-  say(child.status === 3 && orphan > 0 && (await dies(orphan)), 'a script that dies without shutting its browser takes it with it', orphan > 0 ? `pid ${orphan}` : 'it did not start one');
-  await untouched('after that');
+  const ended = async (how, then, act, want) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', `import { launch } from ${JSON.stringify(driver)}; const p = await launch({ width: 400, height: 300 }); console.log(JSON.stringify({ pid: p.pid, dir: p.profile })); ${then}`], { stdio: ['ignore', 'pipe', 'ignore'], env: process.env });
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    const done = new Promise((r) => child.once('exit', (code, signal) => r(signal ?? code)));
+    for (let i = 0; i < 240 && !out.includes('\n'); i++) await sleep(250);
+    let its = null;
+    try { its = JSON.parse(out); } catch {}
+    // (One that ends by itself may have ended already; that it started one is all that is asked here.)
+    if (!say(!!its && its.pid > 0 && its.dir.startsWith(room), `${how}: a script has started a browser`, its ? `pid ${its.pid}` : 'it did not')) { child.kill('SIGKILL'); return; }
+    act(child);
+    const code = await Promise.race([done, sleep(15000).then(() => 'STILL RUNNING after 15 s')]);
+    if (code === 'STILL RUNNING after 15 s') child.kill('SIGKILL');
+    const dead = await dies(its.pid);
+    if (!dead) process.kill(its.pid, 'SIGKILL');
+    say(code === want && dead && !fs.existsSync(its.dir), `${how}: its browser is gone, the directory is gone, and it ended with ${want}`, `ended with ${code}${dead ? '' : ', THE BROWSER WAS LEFT'}${fs.existsSync(its.dir) ? ', THE DIRECTORY WAS LEFT' : ''}`);
+    await untouched(`${how}: after that`);
+  };
+  const idle = 'setInterval(() => {}, 1000);';
+  await ended('process.exit()', 'process.exit(3);', () => {}, 3);
+  await ended('SIGTERM', idle, (child) => child.kill('SIGTERM'), 143);
+  await ended('SIGINT', idle, (child) => child.kill('SIGINT'), 130);
+  await ended('an error nobody caught', 'setTimeout(() => { throw new Error("nobody catches this"); }, 200);', () => {}, 1);
 } catch (e) {
   say(false, 'the check ran to its end', e.message);
 }
 
+await shutdown();
 stop();
 await dies(bystander.pid);
-fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+{
+  const rest = fs.readdirSync(room);
+  say(rest.length === 0, 'nothing is left behind by this check', rest.join(', '));
+  fs.rmSync(room, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+}
 console.log(bad ? `${bad} went wrong.` : 'The driver keeps to its own browser.');
 process.exit(bad ? 1 : 0);

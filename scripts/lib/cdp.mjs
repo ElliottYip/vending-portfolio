@@ -30,15 +30,66 @@ export const findBrowser = () => candidates().find((c) => fs.existsSync(c));
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** The browsers this process started and has not yet shut: they go when it goes, however it goes. */
+/**
+ * The browsers this process started and has not yet shut. Each is `{ proc, dir, end, gone }`: the
+ * process, the temporary data directory made for it here (null when the caller gave its own), and how
+ * to end it.
+ */
 const mine = new Set();
-process.on('exit', () => {
-  for (const proc of mine) {
+
+/**
+ * Ends every browser this process started and removes the directories made for them here. It can be
+ * called any number of times, from anywhere, and waited for: a second call waits for the same ending.
+ * `launch` arranges for it to run however the script ends (see `watchTheExit`), so a script need
+ * not call it; `page.close()` is the same thing for one browser.
+ */
+export async function shutdown() {
+  await Promise.all([...mine].map((b) => b.end()));
+}
+
+/** What can still be done when there is no time left to wait: the processes killed, the directories removed. */
+function shutdownNow() {
+  for (const b of mine) {
     try {
-      proc.kill('SIGKILL');
+      if (!b.gone) b.proc.kill('SIGKILL');
+    } catch {}
+    try {
+      // The browser's own helpers may write a last file as they go: tried again for a second.
+      if (b.dir) fs.rmSync(b.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
     } catch {}
   }
-});
+  mine.clear();
+}
+
+const SIGNALS = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
+let watching = false;
+/**
+ * From the first browser on, however this process ends, its browsers end with it and their
+ * directories go: at a normal end, at `process.exit()`, at SIGINT, SIGTERM or SIGHUP (it then exits
+ * with the usual 130, 143 or 129), and at an error nobody caught (printed, exit 1). Only SIGKILL
+ * cannot be seen coming: a script killed that way leaves its browser and its directory behind.
+ */
+function watchTheExit() {
+  if (watching) return;
+  watching = true;
+  // Only what can be done at once is possible here.
+  process.on('exit', shutdownNow);
+  let leaving = false;
+  const leave = (code) => {
+    if (leaving) return;
+    leaving = true;
+    shutdown().then(
+      () => process.exit(code),
+      () => process.exit(code),
+    );
+  };
+  for (const [signal, n] of Object.entries(SIGNALS)) process.on(signal, () => leave(128 + n));
+  process.on('uncaughtException', (error) => {
+    console.error(error);
+    process.exitCode = 1;
+    leave(1);
+  });
+}
 
 /**
  * Starts one headless Chrome and attaches to its first page.
@@ -49,17 +100,23 @@ process.on('exit', () => {
  * reads them from. No port number is chosen here, so none can turn out to be somebody else's.
  *
  * `profile` is the user data directory. Without one, a temporary directory is created under
- * os.tmpdir() (so it follows TMPDIR) and removed on close. One given by the caller must not be in
- * use by another running browser.
+ * os.tmpdir() (so it follows TMPDIR) and removed when the browser ends, however that comes about.
+ * One given by the caller is the caller's: nothing in it is removed, before or after, and if it
+ * already holds a `DevToolsActivePort` (a browser is using it, or one left it behind) this refuses
+ * to start.
+ *
+ * If the browser goes away by itself, or the connection to it is lost, everything still waiting
+ * for an answer is rejected at once with the reason, and so is anything asked afterwards.
  */
 export async function launch({ width = 1440, height = 900, profile, flags = [] } = {}) {
   const chrome = findBrowser();
   if (!chrome) throw new Error('No Chromium-based browser (Chrome, Edge, Chromium, Brave) was found. Install one, or set CHROME to the path of one.');
   const ownProfile = !profile;
+  if (!ownProfile && fs.existsSync(path.join(profile, 'DevToolsActivePort')))
+    throw new Error(`${profile} already holds a DevToolsActivePort: a browser is using that directory, or left the file behind. It is not this script's to remove. Give another directory, or none.`);
+  watchTheExit();
   profile ??= fs.mkdtempSync(path.join(os.tmpdir(), 'vending-chrome-'));
   const portFile = path.join(profile, 'DevToolsActivePort');
-  // One left by an earlier run would be read as this one's.
-  fs.rmSync(portFile, { force: true });
   const proc = spawn(
     chrome,
     [
@@ -86,25 +143,48 @@ export async function launch({ width = 1440, height = 900, profile, flags = [] }
     ],
     { stdio: 'ignore' },
   );
-  mine.add(proc);
-  let gone = false;
-  proc.once('exit', () => {
-    gone = true;
-    mine.delete(proc);
-  });
-  /** Ends the browser started here, and nothing else. */
-  const end = async () => {
-    if (!gone) proc.kill();
-    for (let i = 0; i < 20 && !gone; i++) await sleep(100);
-    if (!gone) proc.kill('SIGKILL');
-    mine.delete(proc);
-    if (ownProfile) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  const pending = new Map();
+  /** Why nothing more can be asked of this browser; empty while it can. */
+  let lost = '';
+  const lose = (why) => {
+    if (lost) return;
+    lost = why;
+    for (const { reject, method } of pending.values()) reject(new Error(`${why} (${method} was waiting for its answer)`));
+    pending.clear();
   };
+  let ending;
+  const own = {
+    proc,
+    dir: ownProfile ? profile : null,
+    gone: false,
+    /** Ends the browser started here, and nothing else; removes the directory made for it here. The same ending however often it is asked for. */
+    end: () =>
+      (ending ??= (async () => {
+        lose('The browser was shut.');
+        if (!own.gone) proc.kill();
+        for (let i = 0; i < 20 && !own.gone; i++) await sleep(100);
+        if (!own.gone) proc.kill('SIGKILL');
+        for (let i = 0; i < 20 && !own.gone; i++) await sleep(100);
+        try {
+          if (own.dir) fs.rmSync(own.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+        } finally {
+          mine.delete(own);
+        }
+      })()),
+  };
+  mine.add(own);
+  proc.once('exit', (code, signal) => {
+    own.gone = true;
+    // Gone by itself: whoever is waiting is told, and what was made for it is cleared away.
+    lose(`The browser went away (${signal ?? 'exit ' + code}).`);
+    void own.end().catch(() => {});
+  });
+  const end = own.end;
 
   // The port it took and its own address, from its own directory.
   let port = 0;
   let address = '';
-  for (let i = 0; i < 120 && !address && !gone; i++) {
+  for (let i = 0; i < 120 && !address && !own.gone; i++) {
     try {
       const [first, second] = fs.readFileSync(portFile, 'utf8').split('\n');
       if (Number(first) > 0 && second?.startsWith('/devtools/browser/')) {
@@ -130,9 +210,10 @@ export async function launch({ width = 1440, height = 900, profile, flags = [] }
     await end();
     throw e;
   }
+  ws.onclose = () => lose('The connection to the browser was lost.');
+  ws.onerror = () => lose('The connection to the browser was lost.');
   let id = 0;
   let session;
-  const pending = new Map();
   const logs = [];
   ws.onmessage = (m) => {
     const msg = JSON.parse(m.data);
@@ -151,8 +232,14 @@ export async function launch({ width = 1440, height = 900, profile, flags = [] }
   /** To the browser as a whole. */
   const ask = (method, params = {}, sessionId) =>
     new Promise((resolve, reject) => {
-      pending.set(++id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+      if (lost) return reject(new Error(`${lost} (${method} was not sent)`));
+      pending.set(++id, { resolve, reject, method });
+      try {
+        ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+      } catch (e) {
+        pending.delete(id);
+        reject(e);
+      }
     });
   /** To its page. */
   const send = (method, params = {}) => ask(method, params, session);
@@ -181,6 +268,8 @@ export async function launch({ width = 1440, height = 900, profile, flags = [] }
     pid: proc.pid,
     /** The debugging port the browser took. */
     port,
+    /** Its data directory. */
+    profile,
     async viewport(w, h, { dpr = 1, mobile = false } = {}) {
       await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile });
       await send('Emulation.setTouchEmulationEnabled', { enabled: mobile });
@@ -223,11 +312,12 @@ export async function launch({ width = 1440, height = 900, profile, flags = [] }
     },
     async close() {
       // Chrome may drop the socket before it answers, so do not wait for long.
-      await Promise.race([ask('Browser.close').catch(() => {}), sleep(1500)]);
+      if (!lost) await Promise.race([ask('Browser.close').catch(() => {}), sleep(1500)]);
+      lose('The browser was shut.');
       try {
         ws.close();
       } catch {}
-      await sleep(300);
+      if (!own.gone) await sleep(300);
       await end();
     },
   };
