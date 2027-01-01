@@ -305,7 +305,9 @@ export class DetailView {
     if (reducedMotion()) return;
     // Turned over from the free edge back towards the can. The shade is the
     // fold travelling with it.
-    const timing = { duration: 460, easing: 'cubic-bezier(0.5, 0, 0.2, 1)' };
+    // It sets off at speed, taking over from the label, which is still moving as it starts, and
+    // slows to a stop.
+    const timing = { duration: 460, easing: 'cubic-bezier(0.22, 0.6, 0.2, 1)' };
     this.across = card.animate([{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0 0 0 0)' }], timing);
     this.problemFold.animate(
       [

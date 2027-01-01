@@ -62,6 +62,7 @@ All under the SIL Open Font License 1.1. The list, what each is used for and the
 | `content/site.json`, `content/projects.json` | A made-up person and twelve made-up projects, written for this template. |
 | `content/labels/*`, `content/cans/*` | The sample cans, printed by `npm run cans` from those two files by the drawing code in `scripts/lib/can-art.mjs`. The motifs and landscapes are drawn by that code; no clip art. |
 | `docs/cover.jpg`, `docs/cans.jpg` | Screenshots of this template. |
+| `docs/peel.gif` | A recording of this template in use, with made-up content. |
 
 ## Code from others
 

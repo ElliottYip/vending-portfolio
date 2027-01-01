@@ -199,6 +199,9 @@ const hud = { tagline: $('hud-tagline'), hint: $('hud-hint') };
 let selected = -1;
 /** True once the walk has reached the machine: the console is live. */
 let atMachine = false;
+/** How long the list under the machine takes to come in on arrival, with a little to spare (order.css: 0.2 s). */
+const ARRIVING = 260;
+let arrivingTimer = 0;
 
 function note(text: string) {
   noteEl.textContent = text;
@@ -270,14 +273,20 @@ function applyScroll(instant = false) {
   hud.hint.style.opacity = String(hint);
   // Out of the tab order once it has faded.
   hud.hint.tabIndex = hint > 0 ? 0 : -1;
-  setAtMachine(a > 0.985);
+  setAtMachine(a > 0.985, !instant);
   if (!session) scene?.setRunning(true);
 }
 
-function setAtMachine(on: boolean) {
+function setAtMachine(on: boolean, walked = false) {
   if (on === atMachine) return;
   atMachine = on;
   html.classList.toggle('at-machine', on);
+  // Walked up to: under a narrow window's machine the list comes in over a moment (order.css). It is
+  // there to be used from the first instant, as before; only what is drawn of it takes its time.
+  // Put there in one go (a change of mode, a page opened at the machine), it is a cut, as before.
+  window.clearTimeout(arrivingTimer);
+  html.classList.toggle('arriving', on && walked);
+  if (on && walked) arrivingTimer = window.setTimeout(() => html.classList.remove('arriving'), ARRIVING);
   syncScreen();
   if (on && focusOnArrival) $('order-list').focus({ preventScroll: true });
   focusOnArrival = false;
@@ -552,7 +561,8 @@ function openAbout(anchor: string) {
     aboutOpen = true;
     unpoint();
     aboutReturn = document.activeElement as HTMLElement | null;
-    html.classList.add('about-open');
+    // `about-seen` lets the panel fade when it is shut (src/styles/base.css). It goes with the mode (`setView`).
+    html.classList.add('about-open', 'about-seen');
     aboutPanel.setAttribute('role', 'dialog');
     aboutPanel.setAttribute('aria-label', t.about.heading);
   }
@@ -630,6 +640,8 @@ function setView(next: View, initial = false) {
   if (!initial) scrollMemory[previous] = window.scrollY;
   view = next;
   viewSet = true;
+  // A change of mode is a cut for the About panel too: nothing of it fades across the change.
+  html.classList.remove('about-seen');
   for (const mode of ['vending', 'collection']) html.classList.toggle(`mode-${mode}`, mode === next);
   markModes();
 
@@ -923,11 +935,15 @@ async function flatten(s: Session) {
   if (!shown) await detail.showSheet(null);
 }
 
+/** How much of the label's unrolling is still to come when its back starts across: the end of one movement is the start of the next. */
+const HANDOFF = 0.15;
+
 async function unroll() {
   if (!session || !scene || (session.stage !== 'hand' && session.stage !== 'rolling')) return;
   session.stage = 'rolling';
   detail.setPullProgress(1);
-  await scene.hand.roll(true);
+  // The label's last stretch is slow, the spring coming to rest: the paper starts across while it does.
+  await scene.hand.roll(true, HANDOFF);
   // Step one: the label turns over and its back states the problem. The can
   // and what is behind it stay in view.
   detail.showProblem(scene.hand.labelRect(true));

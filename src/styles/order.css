@@ -320,6 +320,19 @@ html:not(.stacked) .console-screen * {
   display: flex;
 }
 
+/* Walked up to, it comes in over a moment and does not jump out from under the machine. It is
+   visible, and so can be reached and is read out, from the first instant (above). `arriving` is
+   there for that moment only (main.ts): nothing else that shows the list fades it. */
+.webgl.mode-vending.stacked.arriving .console {
+  animation: console-arrive 0.2s ease-out backwards;
+}
+
+@keyframes console-arrive {
+  from {
+    opacity: 0;
+  }
+}
+
 .stacked .console-screen {
   position: static;
   order: 2;

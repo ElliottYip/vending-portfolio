@@ -1,7 +1,7 @@
 {
   "name": "vending-portfolio",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "engines": {
     "node": ">=22.12"
@@ -19,6 +19,9 @@
     "check:dist": "node scripts/check-dist.mjs",
     "check:select": "node scripts/check-select.mjs",
     "check:close": "node scripts/check-close.mjs",
+    "check:modes": "node scripts/check-modes.mjs",
+    "check:handoff": "node scripts/check-handoff.mjs",
+    "check:driver": "node scripts/check-driver.mjs",
     "models": "node scripts/compress-models.mjs"
   },
   "dependencies": {

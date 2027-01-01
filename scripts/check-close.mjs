@@ -23,7 +23,7 @@ const say = (ok, name, note = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  
 
 async function run({ W, H, dpr, touch }) {
   const tag = touch ? 'touch' : 'mouse';
-  const page = await launch({ width: W, height: H, port: 9400 + Math.floor(Math.random() * 400) });
+  const page = await launch({ width: W, height: H });
   await page.viewport(W, H, { dpr, mobile: touch });
   const until = async (js, ms = SLOW) => { const t = Date.now(); while (Date.now() - t < ms) { if (await page.eval(js)) return true; await sleep(100); } return false; };
   const open = () => page.eval(`location.hash.startsWith('#/project/') && document.getElementById('detail').open`);

@@ -33,6 +33,8 @@ main > .track {
 /* No room beside the machine on a narrow window: it steps aside on arrival. */
 .stacked.at-machine .hud-tagline {
   opacity: 0;
+  /* Only on arrival: on the way there, and walking off again, it goes with the walk itself. */
+  transition: opacity 0.2s ease-out;
 }
 
 .hud-hint {
