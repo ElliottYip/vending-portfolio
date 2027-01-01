@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: going from Collection to Vending, the About and Contact panel showed over the machine for a third of a second and faded out. `npm run check:modes` watches for it.
+
 ## 1.0.0
 
 First public release.

@@ -21,6 +21,7 @@ This is a portfolio site template: a 3D vending machine whose cans are the owner
 - A change to `scripts/lib/content.mjs`, `scripts/make-cans.mjs`, `scripts/lib/svg.mjs` or `config/content-plugin.ts` comes with a test in `test/` (Node's own test runner, no dependencies). Tests bring their own content and pictures (`test/helpers.mjs`); they must pass whatever is in `content/`.
 - `"draft": true` keeps a project out of `dist/`, not out of the repository. Do not put anything private in `content/`.
 - If you changed how the label peels or how a can's page opens and closes, also run `npm run build && npm run preview` and then `npm run check:select` and `npm run check:close` (they need a Chromium-based browser).
+- If you changed how the page goes between Vending and Collection, or how the About panel opens and shuts, also run `npm run build && npm run preview` and then `npm run check:modes` (it needs a Chromium-based browser).
 - Fonts: only files whose licence allows redistribution, with the licence text in `fonts/licenses/` and a line in `fonts/README.md`. Never rely on a font installed on the machine: all lettering in pictures is turned into outlines from `fonts/`.
 - Do not add secrets, personal data, analytics, or files you cannot redistribute.
 - New can layouts go in `scripts/lib/can-art.mjs` (`LAYOUTS`); raise `ART_VERSION` when a drawing changes so every can is reprinted.

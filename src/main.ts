@@ -552,7 +552,8 @@ function openAbout(anchor: string) {
     aboutOpen = true;
     unpoint();
     aboutReturn = document.activeElement as HTMLElement | null;
-    html.classList.add('about-open');
+    // `about-seen` lets the panel fade when it is shut (src/styles/base.css). It goes with the mode (`setView`).
+    html.classList.add('about-open', 'about-seen');
     aboutPanel.setAttribute('role', 'dialog');
     aboutPanel.setAttribute('aria-label', t.about.heading);
   }
@@ -630,6 +631,8 @@ function setView(next: View, initial = false) {
   if (!initial) scrollMemory[previous] = window.scrollY;
   view = next;
   viewSet = true;
+  // A change of mode is a cut for the About panel too: nothing of it fades across the change.
+  html.classList.remove('about-seen');
   for (const mode of ['vending', 'collection']) html.classList.toggle(`mode-${mode}`, mode === next);
   markModes();
 

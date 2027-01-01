@@ -19,6 +19,7 @@
     "check:dist": "node scripts/check-dist.mjs",
     "check:select": "node scripts/check-select.mjs",
     "check:close": "node scripts/check-close.mjs",
+    "check:modes": "node scripts/check-modes.mjs",
     "models": "node scripts/compress-models.mjs"
   },
   "dependencies": {

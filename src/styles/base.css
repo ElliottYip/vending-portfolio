@@ -306,6 +306,13 @@ main > section,
   opacity: 0;
   visibility: hidden;
   transform: translateX(24px);
+  /* No transition here. This is also what the two sections turn into when the page comes from the
+     collection, where they are ordinary and in full view: with one, they faded out over the machine. */
+}
+
+/* Shut, it goes as it came. Only a panel that has been opened since the machine came on show
+   (`about-seen`, src/main.ts) has anything to fade. */
+.webgl.mode-vending.about-seen:not(.about-open) .about-panel {
   transition: opacity 0.35s ease, transform 0.35s ease, visibility 0s linear 0.35s;
 }
 
