@@ -367,6 +367,8 @@ export class Hand {
   /** Stiffness of the follow: tight under the hand, looser once released. */
   private follow = FOLLOW_HAND;
   private settled: (() => void) | null = null;
+  /** The clip time from which a label running open counts as there (`roll`). */
+  private nearEnough = Infinity;
   private shadow: Mesh | null = null;
   /** The held can's metal, worn by the shelf can on its way to the viewer. */
   private metal: Object3D | null = null;
@@ -811,14 +813,19 @@ export class Hand {
   /**
    * Lets go: the label runs on to fully open or back to closed. It carries on
    * from where it is and at the speed it had, so nothing jumps at the release.
+   * Opening, `early` is the share of the way that may still be ahead of it when
+   * this returns: what comes next then begins over the end of the label's own
+   * movement, which carries on underneath, and not after it.
    */
-  async roll(open: boolean) {
+  async roll(open: boolean, early = 0) {
     if (!this.can) return;
     this.follow = FOLLOW_FREE;
     this.targetTime = open ? UNWRAP : 0;
     this.settled?.();
+    this.nearEnough = open ? UNWRAP * (1 - early) : Infinity;
     await new Promise<void>((resolve) => (this.settled = resolve));
     this.settled = null;
+    this.nearEnough = Infinity;
   }
 
   async swap(project: Project) {
@@ -1008,6 +1015,7 @@ export class Hand {
         // As good as there: whatever follows starts now, joined to this
         // movement, while the last fraction eases out underneath.
         if (Math.abs(this.targetTime - time) < 0.01 && Math.abs(this.timeVelocity) < 0.12) this.settled?.();
+        else if (time >= this.nearEnough) this.settled?.();
       } else {
         if (this.can.time !== this.targetTime) this.can.setTime(this.targetTime);
         this.timeVelocity = 0;

@@ -20,6 +20,7 @@
     "check:select": "node scripts/check-select.mjs",
     "check:close": "node scripts/check-close.mjs",
     "check:modes": "node scripts/check-modes.mjs",
+    "check:handoff": "node scripts/check-handoff.mjs",
     "models": "node scripts/compress-models.mjs"
   },
   "dependencies": {

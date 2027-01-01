@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Fixed: going from Collection to Vending, the About and Contact panel showed over the machine for a third of a second and faded out. `npm run check:modes` watches for it.
+- Smoother: the label's back starts across while the label is still coming to rest, and sets off at speed, so there is no stop between the two. It takes no longer than before.
+- Smoother: on a narrow window, arriving at the machine, the list fades in and the line of words fades out over a fifth of a second. They used to change in one frame. `npm run check:handoff` watches both.
 
 ## 1.0.0
 
