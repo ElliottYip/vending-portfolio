@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { findBrowser, launch, shutdown, sleep } from './lib/cdp.mjs';
+import { atShutdown, findBrowser, launch, shutdown, sleep } from './lib/cdp.mjs';
 
 let bad = 0;
 const say = (ok, name, note = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${note ? ': ' + note : ''}`); return ok; };
@@ -39,7 +39,25 @@ const left = () => fs.readdirSync(room).filter((n) => n.startsWith('vending-chro
 const dir = fs.mkdtempSync(path.join(room, 'bystander-'));
 const bystander = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', 'about:blank'], { stdio: 'ignore' });
 const stop = () => { try { bystander.kill('SIGKILL'); } catch {} };
-process.on('exit', stop);
+/** The scripts this check has started and that have not ended yet. */
+const scripts = new Set();
+// Stopped half way (a signal, an error nobody caught), this check clears away what is its own, as the
+// driver does for the browsers it started: the scripts are asked to end and given time to shut their
+// own browsers, then the bystander goes, then everything made in the room and the room itself.
+atShutdown(async () => {
+  for (const child of scripts) child.kill('SIGTERM');
+  for (let i = 0; i < 100 && scripts.size; i++) await sleep(100);
+  for (const child of scripts) child.kill('SIGKILL');
+  stop();
+  await dies(bystander.pid);
+  fs.rmSync(room, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+});
+// And where nothing can be waited for (`process.exit()`), what can be done at once.
+process.on('exit', () => {
+  for (const child of scripts) child.kill('SIGKILL');
+  stop();
+  try { fs.rmSync(room, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }); } catch {}
+});
 let port = 0;
 for (let i = 0; i < 80 && !port; i++) {
   try { port = Number(fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]); } catch {}
@@ -113,9 +131,10 @@ try {
   const driver = pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), 'lib/cdp.mjs')).href;
   const ended = async (how, then, act, want) => {
     const child = spawn(process.execPath, ['--input-type=module', '-e', `import { launch } from ${JSON.stringify(driver)}; const p = await launch({ width: 400, height: 300 }); console.log(JSON.stringify({ pid: p.pid, dir: p.profile })); ${then}`], { stdio: ['ignore', 'pipe', 'ignore'], env: process.env });
+    scripts.add(child);
     let out = '';
     child.stdout.on('data', (d) => (out += d));
-    const done = new Promise((r) => child.once('exit', (code, signal) => r(signal ?? code)));
+    const done = new Promise((r) => child.once('exit', (code, signal) => (scripts.delete(child), r(signal ?? code))));
     for (let i = 0; i < 240 && !out.includes('\n'); i++) await sleep(250);
     let its = null;
     try { its = JSON.parse(out); } catch {}
@@ -138,14 +157,13 @@ try {
   say(false, 'the check ran to its end', e.message);
 }
 
-await shutdown();
 stop();
 await dies(bystander.pid);
 fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
 {
   const rest = fs.readdirSync(room);
-  say(rest.length === 0, 'nothing is left behind by this check', rest.join(', '));
-  fs.rmSync(room, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+  say(rest.length === 0 && scripts.size === 0, 'nothing is left behind by this check', rest.join(', '));
 }
+await shutdown();
 console.log(bad ? `${bad} went wrong.` : 'The driver keeps to its own browser.');
 process.exit(bad ? 1 : 0);

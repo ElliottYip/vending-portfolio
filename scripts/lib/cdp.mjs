@@ -45,6 +45,20 @@ const mine = new Set();
  */
 export async function shutdown() {
   await Promise.all([...mine].map((b) => b.end()));
+  await Promise.all([...after].map((tidy) => tidy()));
+}
+
+/** What scripts asked to have done at the end as well (`atShutdown`). */
+const after = new Set();
+/**
+ * For a script with more of its own to clear away than the browsers started here (a process it
+ * started itself, a directory): `tidy` is run, once, by `shutdown` after the browsers have ended,
+ * and so on every way out that `shutdown` is on. It may take its time; it must not throw.
+ */
+export function atShutdown(tidy) {
+  watchTheExit();
+  let done;
+  after.add(() => (done ??= Promise.resolve().then(tidy).catch(() => {})));
 }
 
 /** What can still be done when there is no time left to wait: the processes killed, the directories removed. */
