@@ -9,6 +9,7 @@
 *.png binary
 *.webp binary
 *.jpg binary
+*.gif binary
 *.glb binary
 *.ttf binary
 *.woff2 binary

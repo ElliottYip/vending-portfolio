@@ -6,6 +6,8 @@ A portfolio that is a vending machine. It stands in a desert at night; you walk 
 
 Everything personal lives in two JSON files. Change the name and the sign on the machine, the neon sign along the path and the plate under the keys change with it. Describe a project and one command prints its can.
 
+![A project is picked from the list on the machine's screen. Its can drops, comes to the hand, and the label is peeled off and turned over to show the question the project answers.](docs/peel.gif)
+
 First used at [yilunye.com](https://yilunye.com).
 
 **[简体中文](README.zh-CN.md)**
