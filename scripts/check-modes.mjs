@@ -20,7 +20,7 @@ let bad = 0;
 const watch = (ms = 700) => `(() => { const rows = (window.__modes = []); const t0 = performance.now(); const f = () => { const p = document.querySelector('.about-panel'); const t = performance.now() - t0; if (p) { const c = getComputedStyle(p); rows.push({ t: Math.round(t), panel: c.position === 'fixed', shows: c.position === 'fixed' && c.visibility === 'visible' ? +c.opacity : 0 }); } if (t < ${ms}) requestAnimationFrame(f); else rows.done = true; }; requestAnimationFrame(f); return true; })()`;
 
 async function run({ name, W, H, touch }) {
-  const page = await launch({ width: W, height: H, port: 9400 + Math.floor(Math.random() * 400) });
+  const page = await launch({ width: W, height: H });
   await page.viewport(W, H, { mobile: touch });
   const until = async (js, ms = 60000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await page.eval(js)) return true; await sleep(100); } return false; };
   const click = (sel) => page.eval(`(document.querySelector(${JSON.stringify(sel)}).click(), 0)`);

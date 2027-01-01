@@ -12,7 +12,7 @@ import { launch, sleep } from './lib/cdp.mjs';
 const [base = 'http://127.0.0.1:4173', out = fs.mkdtempSync(path.join(os.tmpdir(), 'vending-select-')), tag = 'select', w = '1440', h = '900', dpr = '1'] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
 const W = +w, H = +h;
-const page = await launch({ width: W, height: H, port: 9400 + Math.floor(Math.random() * 400) });
+const page = await launch({ width: W, height: H });
 await page.viewport(W, H, { dpr: +dpr });
 // A call the browser never answers (it does not while it is busy with a drag of its own) is given up on, and said.
 { const raw = page.mouse.bind(page); let told = 0; page.mouse = (...args) => Promise.race([raw(...args), sleep(4000).then(() => { if (!told++) console.log('note: the browser did not answer a mouse event (' + args[0] + ' at ' + Math.round(args[1]) + ',' + Math.round(args[2]) + ')'); })]); }

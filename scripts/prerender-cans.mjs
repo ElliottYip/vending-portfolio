@@ -78,7 +78,7 @@ export async function drawPictures({ only = [], missingBrowserIsFine = false } =
   let browser;
   let failed = false;
   try {
-    browser = await launch({ width: 800, height: 600, port: Number(process.env.PRERENDER_CDP_PORT || 9343) });
+    browser = await launch({ width: 800, height: 600 });
     await browser.goto(`http://127.0.0.1:${port}/__prerender`, 500);
     for (let i = 0; i < 120; i++) {
       if (await browser.eval('!!window.prerender')) break;
