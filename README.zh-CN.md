@@ -12,9 +12,11 @@
 
 **[English](README.md)**
 
-[![短片的最后一个画面：夜里的沙漠，售货机亮着灯，旁边的霓虹灯牌写着 OPEN SOURCE、MIT LICENSE，下面是这个仓库的地址](docs/film.jpg)](https://github.com/ElliottYip/vending-portfolio/releases/download/v1.0.1/vending-portfolio-film-1080p.mp4)
+[![短片结尾的画面：夜里的沙漠，售货机亮着灯，旁边的霓虹灯牌写着 OPEN SOURCE、MIT LICENSE，下面是这个仓库的地址](docs/film.jpg)](https://github.com/ElliottYip/vending-portfolio/releases/download/v1.0.1/vending-portfolio-film-1080p.mp4)
 
-还有一支 29 秒的短片。点上面这张图就会下载（MP4，1080p，约 39 MB），不会在网页里播放。配乐是维瓦尔第《四季》里《冬》的第一乐章，美国空军乐队弦乐团（The Air Force Strings of the United States Air Force Band）1999 年的录音，小提琴 Jessica Dan，属于公有领域。
+还有一支 29 秒的短片，点上面这张图下载（MP4，1080p，约 39 MB）。
+
+配乐是维瓦尔第《四季》里《冬》的第一乐章，美国空军乐队弦乐团（The Air Force Strings of the United States Air Force Band）1999 年的录音，属于公有领域。
 
 ## 里面有什么
 

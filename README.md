@@ -12,9 +12,11 @@ First used at [yilunye.com](https://yilunye.com).
 
 **[简体中文](README.zh-CN.md)**
 
-[![The last frame of the film: the machine lit up in the desert at night, and beside it a neon sign that reads OPEN SOURCE, MIT LICENSE, with this repository's address underneath.](docs/film.jpg)](https://github.com/ElliottYip/vending-portfolio/releases/download/v1.0.1/vending-portfolio-film-1080p.mp4)
+[![The closing shot of the film: the machine lit up in the desert at night, and beside it a neon sign that reads OPEN SOURCE, MIT LICENSE, with this repository's address underneath.](docs/film.jpg)](https://github.com/ElliottYip/vending-portfolio/releases/download/v1.0.1/vending-portfolio-film-1080p.mp4)
 
-A 29-second film of the template. Click the picture to download it (MP4, 1080p, about 39 MB); it does not play in the page. Music: Vivaldi, "Winter" (The Four Seasons), first movement, the Air Force Strings of the United States Air Force Band, Jessica Dan, violin, 1999, public domain.
+A 29-second film of the template. Click the picture to download it (MP4, 1080p, about 39 MB).
+
+Music: Vivaldi, "Winter" (The Four Seasons), first movement, the Air Force Strings of the United States Air Force Band, 1999, public domain.
 
 ## What you get
 
