@@ -63,6 +63,16 @@ All under the SIL Open Font License 1.1. The list, what each is used for and the
 | `content/labels/*`, `content/cans/*` | The sample cans, printed by `npm run cans` from those two files by the drawing code in `scripts/lib/can-art.mjs`. The motifs and landscapes are drawn by that code; no clip art. |
 | `docs/cover.jpg`, `docs/cans.jpg` | Screenshots of this template. |
 | `docs/peel.gif` | A recording of this template in use, with made-up content. |
+| `docs/film.jpg` | The closing shot of the film below, taken at 25.6 seconds (the film fades out after it) and scaled to 1600 × 900. The README shows it as the link to the film. |
+
+## The film
+
+`vending-portfolio-film-1080p.mp4` is not in the repository. It is attached to the [1.0.1 release](https://github.com/ElliottYip/vending-portfolio/releases/download/v1.0.1/vending-portfolio-film-1080p.mp4): 29 seconds, 1920 × 1080, about 39 MB.
+
+| Part | Where it comes from |
+| --- | --- |
+| Picture | Rendered frame by frame from this template's own 3D scene, with made-up sample content. The assembly animation at the start was made for the film. All of it by the project's author; no footage from a stock library or anywhere else. |
+| Music | Antonio Vivaldi, "Winter" from The Four Seasons (published 1725), first movement, played by the Air Force Strings of the United States Air Force Band, Jessica Dan, violin, recorded in 1999. Public domain: the composition by age, the recording as a work of the United States government. |
 
 ## Code from others
 
